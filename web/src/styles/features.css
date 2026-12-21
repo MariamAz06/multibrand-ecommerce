@@ -1,0 +1,642 @@
+/* ==========================================================================
+   Fonctionnalités : avis, produits liés, alerte stock, suivi de commande,
+   fidélité, aperçu coupon, back-office étendu.
+   Propriétés logiques (inline/block) pour un rendu correct en RTL.
+   ========================================================================== */
+
+/* ---------- Étoiles ---------- */
+.stars {
+  position: relative;
+  display: inline-block;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.stars-base {
+  color: var(--color-line);
+}
+.stars-fill {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  overflow: hidden;
+  color: var(--color-signal);
+}
+.star-input {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.star-input-row {
+  display: inline-flex;
+  gap: 0.15rem;
+}
+.star-input-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 1.75rem;
+  line-height: 1;
+  color: var(--color-line);
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+.star-input-star:hover {
+  transform: scale(1.12);
+}
+.star-input-star.is-on {
+  color: var(--color-signal);
+}
+
+/* ---------- Avis ---------- */
+.product-extras {
+  display: grid;
+  gap: var(--space-6);
+  padding-block: var(--space-6);
+}
+.product-rating-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--color-ink-soft);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.product-rating-link:hover {
+  color: var(--color-ink);
+}
+.product-card-rating {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-block-start: 0.25rem;
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+}
+
+.reviews {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 52rem;
+  scroll-margin-top: calc(var(--header-h) + var(--space-2));
+}
+.reviews-title {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  line-height: 1.1;
+  padding-block-end: var(--space-2);
+  border-block-end: 1px solid var(--color-line);
+}
+.reviews-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 22rem);
+  gap: var(--space-5);
+  align-items: center;
+}
+.reviews-cta {
+  justify-self: start;
+}
+.reviews-date {
+  margin-inline-start: auto;
+}
+@media (max-width: 640px) {
+  .reviews-head {
+    grid-template-columns: 1fr;
+  }
+}
+.reviews-average {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: start;
+}
+.reviews-average-num {
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  line-height: 1;
+}
+.reviews-distribution {
+  display: grid;
+  gap: 0.35rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.reviews-distribution li {
+  display: grid;
+  grid-template-columns: 2.5rem 1fr 2rem;
+  gap: 0.6rem;
+  align-items: center;
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+}
+.reviews-bar {
+  display: block;
+  height: 6px;
+  background: var(--color-mist);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.reviews-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--color-signal);
+}
+.reviews-list {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.reviews-item {
+  display: grid;
+  gap: 0.4rem;
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--color-line);
+}
+.reviews-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: var(--text-sm);
+}
+.reviews-verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--color-signal);
+  border-radius: 99px;
+  color: var(--color-signal);
+  font-size: var(--text-xs);
+}
+.reviews-form-wrap {
+  display: grid;
+  gap: var(--space-2);
+}
+.reviews-mine {
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-inline-start: 3px solid var(--color-signal);
+  border-radius: var(--radius-md);
+  background: var(--color-ivory);
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+.reviews-form {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+.reviews-form textarea {
+  min-height: 7rem;
+  resize: vertical;
+}
+
+/* ---------- Rails produits ---------- */
+.product-rails {
+  display: grid;
+  gap: var(--space-5);
+}
+.product-rail {
+  display: grid;
+  gap: var(--space-2);
+}
+.product-rail-title {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+}
+.product-rail-track {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  padding-block-end: 0.75rem;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+.product-rail-item {
+  flex: 0 0 clamp(10rem, 22vw, 15rem);
+  scroll-snap-align: start;
+}
+
+/* ---------- Alerte stock ---------- */
+.stock-alert {
+  display: grid;
+  gap: 0.6rem;
+  margin-block: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--color-line);
+  border-inline-start: 3px solid var(--color-signal);
+  border-radius: var(--radius-md);
+  background: var(--color-ivory);
+}
+.stock-alert-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: end;
+}
+.stock-alert-row .field {
+  flex: 1 1 14rem;
+}
+
+/* ---------- Suivi de commande ---------- */
+.order-tracking {
+  display: grid;
+  gap: var(--space-3);
+}
+.order-stepper {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0.25rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  counter-reset: step;
+}
+.order-stepper-step {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  text-align: center;
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+}
+.order-stepper-step::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0.7rem;
+  inset-inline: -50% 50%;
+  height: 2px;
+  background: var(--color-line);
+}
+.order-stepper-step:first-child::before {
+  display: none;
+}
+.order-stepper-step.is-done::before,
+.order-stepper-step.is-current::before {
+  background: var(--color-signal);
+}
+.order-stepper-dot {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  font-size: 0.65rem;
+  color: var(--color-ink-soft);
+  border-radius: 50%;
+  border: 2px solid var(--color-line);
+  background: var(--color-paper);
+}
+.order-stepper-step.is-done .order-stepper-dot {
+  background: var(--color-signal);
+  border-color: var(--color-signal);
+  color: var(--color-signal-ink);
+}
+.order-stepper-step.is-current .order-stepper-dot {
+  border-color: var(--color-signal);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-signal) 20%, transparent);
+}
+.order-stepper-step.is-done,
+.order-stepper-step.is-current {
+  color: var(--color-ink);
+}
+.order-stepper-label {
+  max-width: 7rem;
+}
+.order-tracking-cancelled {
+  padding: var(--space-2);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-md);
+  color: var(--color-danger);
+}
+.order-tracking-carrier {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  padding: var(--space-2);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+}
+.order-cancel-panel {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px dashed var(--color-danger);
+  border-radius: var(--radius-md);
+}
+
+/* ---------- Fidélité ---------- */
+.loyalty-panel {
+  display: grid;
+  gap: var(--space-3);
+}
+.loyalty-card {
+  display: grid;
+  gap: 0.5rem;
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+.loyalty-points {
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  line-height: 1;
+}
+.loyalty-rules {
+  margin: 0;
+  padding-inline-start: 1.1rem;
+  display: grid;
+  gap: 0.3rem;
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+}
+.loyalty-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.loyalty-history li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-block: 0.75rem;
+  border-block-end: 1px solid var(--color-line);
+  font-size: var(--text-sm);
+}
+.loyalty-delta {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.loyalty-delta.is-neg {
+  color: var(--color-danger);
+}
+.loyalty-redeem {
+  display: grid;
+  gap: 0.5rem;
+  padding: var(--space-2);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+.loyalty-redeem-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: end;
+}
+.loyalty-redeem-row .field {
+  flex: 1 1 8rem;
+}
+
+/* ---------- Coupon (checkout) ---------- */
+.coupon-apply {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: end;
+}
+.coupon-apply .field {
+  flex: 1 1 10rem;
+}
+.coupon-apply-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* ---------- Back-office ---------- */
+.admin-analytics {
+  display: grid;
+  gap: var(--space-3);
+}
+.admin-analytics-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.admin-period {
+  display: inline-flex;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.admin-period-btn {
+  padding: 0.5rem 0.9rem;
+  background: none;
+  border: 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+  cursor: pointer;
+}
+.admin-period-btn + .admin-period-btn {
+  border-inline-start: 1px solid var(--color-line);
+}
+.admin-period-btn.is-active {
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+.admin-delta {
+  display: inline-block;
+  margin-block-start: 0.35rem;
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+}
+.admin-delta.is-up {
+  color: #1d7a4a;
+}
+.admin-delta.is-down {
+  color: var(--color-danger);
+}
+.admin-analytics-grid {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+}
+.admin-panel {
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-paper);
+}
+.admin-bars {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.admin-bars-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: var(--text-sm);
+}
+.admin-bars-track {
+  display: block;
+  margin-block-start: 0.25rem;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--color-mist);
+  overflow: hidden;
+}
+.admin-bars-track > span {
+  display: block;
+  height: 100%;
+  background: var(--color-signal);
+}
+.admin-split {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.admin-split li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--text-sm);
+}
+.admin-alert-banner {
+  width: 100%;
+  margin-block: var(--space-2);
+  padding: 0.75rem 1rem;
+  text-align: start;
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-danger) 8%, transparent);
+  color: var(--color-danger);
+  cursor: pointer;
+}
+.admin-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.admin-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.admin-danger {
+  color: var(--color-danger);
+}
+.admin-expired {
+  color: var(--color-danger);
+}
+.admin-stock-input {
+  width: 5.5rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+}
+.stock-level {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 99px;
+  font-size: var(--text-xs);
+  border: 1px solid var(--color-line);
+}
+.stock-level.is-rupture {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+.admin-brand-form {
+  margin-block-start: var(--space-2);
+}
+.admin-brand-grid {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  margin-block-start: var(--space-2);
+}
+.admin-brand-grid textarea {
+  width: 100%;
+  resize: vertical;
+}
+.admin-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.admin-coupon-edit {
+  display: grid;
+  gap: var(--space-1);
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  margin-block-start: var(--space-2);
+}
+.admin-coupon-edit .admin-row-actions {
+  align-self: end;
+}
+.admin-export-bar {
+  align-items: end;
+}
+.admin-date-field {
+  display: grid;
+  gap: 0.25rem;
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+}
+.admin-date-field input {
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+}
+.admin-users .is-blocked {
+  opacity: 0.6;
+}
+.admin-review {
+  align-items: flex-start;
+}
+.admin-review.is-hidden {
+  opacity: 0.6;
+}
+.admin-review-body {
+  display: grid;
+  gap: 0.25rem;
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+.admin-review-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .star-input-star {
+    transition: none;
+  }
+}

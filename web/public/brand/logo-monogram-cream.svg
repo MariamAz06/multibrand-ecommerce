@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none">
+  <defs>
+    <style>
+      .cls-1 { fill: #F6F2EC; }
+    </style>
+  </defs>
+  <title>Pour L Ameni — monogramme crème</title>
+  <circle cx="100" cy="100" r="85" class="cls-1"/>
+  <path d="M 62.5 62.5 Q 62.5 100 100 100 L 100 137.5 Q 137.5 137.5 137.5 100 L 137.5 62.5 Q 137.5 25 100 25 Q 62.5 25 62.5 62.5 Z" fill="#111111"/>
+  <path d="M 75 75 Q 75 100 100 100 L 100 137.5 Q 125 137.5 125 100 L 125 75 Q 125 43.75 100 43.75 Q 75 43.75 75 75 Z" fill="#F6F2EC"/>
+  <path d="M 112.5 112.5 L 112.5 137.5 Q 112.5 150 125 150 Q 137.5 150 137.5 137.5 L 137.5 112.5 Q 137.5 100 112.5 100 Q 87.5 100 87.5 112.5 Z" fill="#F6F2EC"/>
+</svg>

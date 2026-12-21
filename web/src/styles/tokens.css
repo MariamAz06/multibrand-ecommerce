@@ -1,0 +1,103 @@
+/* Design tokens — Pour L Ameni (clair / sombre) */
+:root {
+  /* Typography */
+  --font-display: "Bodoni Moda", Amiri, "Noto Naskh Arabic", serif;
+  --font-sans: Outfit, "Noto Sans Arabic", sans-serif;
+  --text-xs: clamp(0.7rem, 0.65rem + 0.2vw, 0.75rem);
+  --text-sm: clamp(0.8125rem, 0.78rem + 0.2vw, 0.875rem);
+  --text-base: clamp(0.9375rem, 0.9rem + 0.25vw, 1rem);
+  --text-lg: clamp(1.05rem, 1rem + 0.35vw, 1.2rem);
+  --text-xl: clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem);
+  --text-2xl: clamp(1.5rem, 1.25rem + 1vw, 2rem);
+  --text-display: clamp(2rem, 1.4rem + 2.5vw, 3.5rem);
+
+  /* Spacing */
+  --space-1: 0.5rem;
+  --space-2: 1rem;
+  --space-3: 1.5rem;
+  --space-4: 2rem;
+  --space-5: 3rem;
+  --space-6: 4rem;
+  --space-7: 6rem;
+  --space-8: 8rem;
+  --space-section: 6rem;
+  --space-page-x: 1.5rem;
+  --space-page-x-md: 3rem;
+
+  /* Radii & controls */
+  --radius-sm: 2px;
+  --radius-md: 6px;
+  --radius-lg: 12px;
+  --control-height: 48px;
+  --control-radius: var(--radius-sm);
+  --touch-target: 44px;
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 220ms;
+  --duration-slow: 420ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.45, 0, 0.55, 1);
+
+  /* Elevation */
+  --shadow-sm: 0 1px 2px color-mix(in srgb, var(--color-ink) 8%, transparent);
+  --shadow-md: 0 8px 24px color-mix(in srgb, var(--color-ink) 10%, transparent);
+  --shadow-lg: 0 16px 48px color-mix(in srgb, var(--color-ink) 14%, transparent);
+
+  --header-h: 5.3rem;
+  --bottom-nav-h: 4.25rem;
+  --z-drawer: 80;
+  --z-dialog: 90;
+  --z-toast: 100;
+  --z-command: 110;
+
+  /* Light palette (current brand) */
+  --color-ink: #111111;
+  --color-ink-soft: #5f5a55;
+  --color-mist: #ece7e0;
+  --color-paper: #f6f2ec;
+  --color-ivory: #f6f2ec;
+  --color-line: #ded8d0;
+  --color-signal: #6e1f2c;
+  --color-signal-ink: #f6f2ec;
+  --color-ok: #111111;
+  --color-danger: #6e1f2c;
+  --color-focus: #6e1f2c;
+  --color-skeleton: #e8e2da;
+  --color-skeleton-shine: #f3efe8;
+  --color-overlay: color-mix(in srgb, #111111 45%, transparent);
+}
+
+@media (max-width: 399px) {
+  :root {
+    --space-page-x: 1rem;
+  }
+}
+
+html[data-theme='dark'] {
+  --color-ink: #f3eee6;
+  --color-ink-soft: #b8b0a6;
+  --color-mist: #2a2622;
+  --color-paper: #141210;
+  --color-ivory: #1a1714;
+  --color-line: #3a342e;
+  --color-signal: #c45a6a;
+  --color-signal-ink: #141210;
+  --color-ok: #f3eee6;
+  --color-danger: #e07a86;
+  --color-focus: #e07a86;
+  --color-skeleton: #2a2622;
+  --color-skeleton-shine: #3a342e;
+  --color-overlay: color-mix(in srgb, #000 65%, transparent);
+  --shadow-sm: 0 1px 2px color-mix(in srgb, #000 40%, transparent);
+  --shadow-md: 0 8px 24px color-mix(in srgb, #000 45%, transparent);
+  --shadow-lg: 0 16px 48px color-mix(in srgb, #000 55%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
+}
