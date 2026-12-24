@@ -39,9 +39,17 @@ export function SmartImage({
   onLoad,
   ...rest
 }: SmartImageProps) {
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(
-    src ? 'loading' : 'error',
-  )
+  // L'état est rattaché à la `src` : quand elle change (carrousel, changement de variante),
+  // on repart de « loading » au lieu de garder « error » / « ready » de l'image précédente.
+  const [state, setState] = useState<{
+    src: string | null | undefined
+    status: 'ready' | 'error'
+  } | null>(null)
+  const status: 'loading' | 'ready' | 'error' = !src
+    ? 'error'
+    : state?.src === src
+      ? state.status
+      : 'loading'
 
   // Keep a definite box: absolute <img> is out of flow, so the wrapper
   // must always reserve space via aspect-ratio (never collapse to 0).
@@ -93,10 +101,10 @@ export function SmartImage({
           ...(objectFit ? { objectFit } : null),
         }}
         onLoad={(e) => {
-          setStatus('ready')
+          setState({ src, status: 'ready' })
           onLoad?.(e)
         }}
-        onError={() => setStatus('error')}
+        onError={() => setState({ src, status: 'error' })}
       />
     </div>
   )

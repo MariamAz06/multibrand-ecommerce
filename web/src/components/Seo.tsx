@@ -1,13 +1,13 @@
 import { useEffect, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { SUPPORTED_LANGS } from "../i18n";
 import { localePath, parseLocalePath } from "../i18n/routing";
+import { BRAND } from "../lib/brand";
 import { absoluteUrl } from "../lib/seo";
 
-const SITE_NAME = "Pour L Ameni";
-const DEFAULT_TITLE = `${SITE_NAME} — ss27`;
-const DEFAULT_DESCRIPTION =
-  "Mode tunisienne, rythme international — du lookbook au panier. Livraison Tunisie, paiement à la livraison.";
+const SITE_NAME = BRAND.name;
+const DEFAULT_TITLE = `${SITE_NAME} — ${BRAND.season}`;
 
 function upsertMeta(
   key: string,
@@ -51,15 +51,18 @@ export type SeoProps = {
 
 export function Seo({
   title,
-  description = DEFAULT_DESCRIPTION,
+  description: descriptionProp,
   image,
   type = "website",
   noIndex,
   jsonLd,
   children,
 }: SeoProps) {
+  const { t } = useTranslation();
   const { pathname } = useLocation();
-  const { rest } = parseLocalePath(pathname);
+  const { lang, rest } = parseLocalePath(pathname);
+  const description = descriptionProp ?? t("seo.defaultDescription");
+  const ogLocale = `${lang}_TN`;
   const pageTitle = title ? `${title} — ${SITE_NAME}` : DEFAULT_TITLE;
   const canonicalPath = pathname || "/fr";
   const ogImage = image ? absoluteUrl(image) : absoluteUrl("/brand/logo.png");
@@ -75,7 +78,7 @@ export function Seo({
     upsertMeta("og:type", type, "property");
     upsertMeta("og:url", absoluteUrl(canonicalPath), "property");
     upsertMeta("og:image", ogImage, "property");
-    upsertMeta("og:locale", "fr_TN", "property");
+    upsertMeta("og:locale", ogLocale, "property");
 
     upsertMeta("twitter:card", "summary_large_image");
     upsertMeta("twitter:title", pageTitle);
@@ -118,6 +121,7 @@ export function Seo({
     noIndex,
     canonicalPath,
     ogImage,
+    ogLocale,
     jsonLd,
     rest,
   ]);

@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
+import { formatRating } from '../lib/format'
 
 /** Affichage en lecture seule (note moyenne, y compris décimale). */
 export function Stars({
@@ -11,14 +12,14 @@ export function Stars({
   size?: number
   className?: string
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const pct = Math.max(0, Math.min(5, value)) * 20
   return (
     <span
       className={`stars ${className}`.trim()}
       style={{ fontSize: size }}
       role="img"
-      aria-label={t('reviews.ratingOf', { n: value.toFixed(1) })}
+      aria-label={t('reviews.ratingOf', { n: formatRating(value, i18n.language) })}
     >
       <span className="stars-base" aria-hidden="true">
         ★★★★★

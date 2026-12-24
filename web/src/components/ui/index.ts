@@ -1,6 +1,7 @@
 export { Button, type ButtonProps } from './Button'
 export { Input, type InputProps } from './Input'
 export { Select, type SelectProps } from './Select'
+export { Textarea, type TextareaProps } from './Textarea'
 export { Dialog, type DialogProps } from './Dialog'
 export { Drawer, type DrawerProps } from './Drawer'
 export { Tabs, TabsList, TabsTrigger, TabsPanel } from './Tabs'

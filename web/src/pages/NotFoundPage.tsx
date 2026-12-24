@@ -16,7 +16,7 @@ export default function NotFoundPage() {
           {t('notFound.code')}
         </p>
         <span className="page-stamp notfound-stamp" aria-hidden="true">
-          lost
+          {t('notFound.stamp')}
         </span>
         <p className="eyebrow">{t('notFound.code')}</p>
         <div className="page-masthead-title-wrap mt-3">

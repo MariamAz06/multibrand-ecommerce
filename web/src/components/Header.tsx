@@ -8,7 +8,10 @@ import { useCartStore } from '../store/cartStore'
 import { Icon } from './Icon'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { Magnetic } from './Magnetic'
+import { Picture } from './Picture'
 import { ThemeToggle } from './ThemeToggle'
+
+const LOGO_WIDTHS = [140, 280] as const
 
 export function Header() {
   const { t } = useTranslation()
@@ -54,25 +57,29 @@ export function Header() {
       <div className="site-header-bar">
         <div className="site-header-inner">
           <Link to={lp('/')} className="site-logo" aria-label={t('brand')}>
-            <img
+            <Picture
               className="site-logo-img site-logo-img--ink"
-              src="/brand/logo-nav.png?v=5"
+              src="/brand/logo-nav.png"
+              widths={LOGO_WIDTHS}
+              sizes="68px"
               alt=""
-              width={160}
-              height={110}
-              decoding="async"
+              width={575}
+              height={393}
+              priority
             />
-            <img
+            <Picture
               className="site-logo-img site-logo-img--light"
-              src="/brand/logo-nav-light.png?v=5"
+              src="/brand/logo-nav-light.png"
+              widths={LOGO_WIDTHS}
+              sizes="68px"
               alt=""
-              width={160}
-              height={110}
-              decoding="async"
+              width={575}
+              height={393}
+              priority
             />
           </Link>
 
-          <nav className="site-nav-desktop" aria-label="Navigation principale">
+          <nav className="site-nav-desktop" aria-label={t('nav.main')}>
             {genres.map(({ label, path }) => (
               <NavLink key={path} to={path} className="nav-link" viewTransition>
                 {label}
@@ -85,7 +92,7 @@ export function Header() {
             <button
               type="button"
               className="bag-link"
-              aria-label={t('nav.search', { defaultValue: 'Recherche' })}
+              aria-label={t('nav.search')}
               onClick={() =>
                 window.dispatchEvent(new CustomEvent('pourl:open-search'))
               }
@@ -123,7 +130,7 @@ export function Header() {
           </div>
         </div>
 
-        <nav className="site-nav-mobile" aria-label="Navigation mobile">
+        <nav className="site-nav-mobile" aria-label={t('nav.departments')}>
           {genres.map(({ label, path }) => (
             <NavLink key={path} to={path} className="nav-link">
               {label}

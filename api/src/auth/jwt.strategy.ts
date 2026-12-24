@@ -4,7 +4,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { PassportStrategy } from '@nestjs/passport';
 import { type Request } from 'express';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-import { type Model } from 'mongoose';
+import { Types, type Model } from 'mongoose';
 import { User, type UserDocument } from '../users/schemas/user.schema.js';
 
 export interface JwtPayload {
@@ -35,6 +35,12 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   }
 
   async validate(payload: JwtPayload) {
+    if (!payload?.sub || !Types.ObjectId.isValid(payload.sub)) {
+      throw new UnauthorizedException({
+        code: 'USER_NOT_FOUND',
+        message: 'Utilisateur introuvable',
+      });
+    }
     const user = await this.userModel.findById(payload.sub).exec();
     if (!user) {
       throw new UnauthorizedException({

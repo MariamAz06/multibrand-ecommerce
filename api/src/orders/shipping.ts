@@ -30,6 +30,8 @@ const ZONE_SURCHARGE: Record<string, number> = {
   Kef: 2500,
 };
 
+export const GOVERNORATES = Object.keys(ZONE_SURCHARGE);
+
 export function calcShipping(
   sousTotal: number,
   gouvernorat?: string,

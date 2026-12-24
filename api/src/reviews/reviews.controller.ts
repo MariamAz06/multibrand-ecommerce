@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -21,7 +22,11 @@ import {
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { UserDocument } from '../users/schemas/user.schema.js';
-import { ReviewsService } from './reviews.service.js';
+import {
+  REVIEW_SORTS,
+  ReviewsService,
+  type ReviewSort,
+} from './reviews.service.js';
 
 export class UpsertReviewDto {
   @Type(() => Number)
@@ -59,6 +64,10 @@ export class ListReviewsQuery {
   @Min(1)
   @Max(50)
   limit?: number;
+
+  @IsOptional()
+  @IsIn(REVIEW_SORTS)
+  sort?: ReviewSort;
 }
 
 @Controller('products/:slug/reviews')
@@ -67,7 +76,7 @@ export class ReviewsController {
 
   @Get()
   list(@Param('slug') slug: string, @Query() q: ListReviewsQuery) {
-    return this.reviews.list(slug, q.cursor, q.limit ?? 10);
+    return this.reviews.list(slug, q.cursor, q.limit ?? 10, q.sort);
   }
 
   @Get('mine')

@@ -8,7 +8,15 @@
     "bag": "السلة",
     "login": "الحساب",
     "account": "حسابي",
-    "language": "اللغة"
+    "language": "اللغة",
+    "main": "التنقل الرئيسي",
+    "departments": "الأقسام",
+    "mobile": "التنقل السريع",
+    "home": "الرئيسية",
+    "categories": "الفئات",
+    "search": "بحث",
+    "types": "أنواع المنتجات",
+    "social": "شبكات التواصل"
   },
   "trust": {
     "line": "توصيل في كل تونس · الدفع عند الاستلام · إرجاع خلال 14 يوماً",
@@ -17,8 +25,8 @@
     "returns": "إرجاع خلال 14 يوماً"
   },
   "home": {
-    "season": "موسم ٢٧ · تونس",
-    "heroTitle": "مجموعة موسم ٢٧",
+    "season": "موسم 27 · تونس",
+    "heroTitle": "مجموعة موسم 27",
     "heroDiscover": "اكتشفوا المجموعة",
     "tagline": "موضة تونسية بإيقاع عالمي — من التحرير إلى السلة بخطوة واحدة",
     "ctaWomen": "تسوق نساء",
@@ -42,7 +50,10 @@
     },
     "apiOnline": "الخادم متصل",
     "apiOffline": "الخادم غير متاح",
-    "apiSync": "جاري التحقق…"
+    "apiSync": "جاري التحقق…",
+    "lookEyebrow": "دفتر الإطلالات",
+    "lookTitle": "إطلالة الموسم",
+    "lookBody": "إطلالات منسّقة لك، ارتدِها كما هي أو أعد ابتكارها."
   },
   "category": {
     "loading": "جاري تحميل المنتجات…",
@@ -50,13 +61,32 @@
     "empty": "لا توجد منتجات في هذه الفئة.",
     "loadMore": "المزيد",
     "loadingMore": "جاري التحميل…",
+    "results_zero": "لا توجد منتجات",
     "results_one": "منتج واحد",
-    "results_other": "{{count}} منتجات",
+    "results_two": "منتجان",
+    "results_few": "{{count}} منتجات",
+    "results_many": "{{count}} منتجًا",
+    "results_other": "{{count}} منتج",
     "results": "{{count}} منتجات",
     "singleItem": "تتوفر قطعة واحدة حالياً في هذا القسم.",
     "exploreMore": "اكتشفوا هذه الأقسام أيضاً:",
     "discoverAlso": "اكتشفوا المزيد",
-    "moreComing": "قطع أخرى قادمة قريباً"
+    "moreComing": "قطع أخرى قادمة قريباً",
+    "emptyBody": "سيمتلئ هذا القسم قريباً. في الأثناء، اكتشفوا أقسامنا الأخرى.",
+    "emptyFiltered": "لا توجد منتجات تطابق هذه المرشحات",
+    "emptyFilteredBody": "أزيلوا مرشحاً أو أعيدوا الضبط لرؤية المزيد من المنتجات.",
+    "relaxFilters": "إزالة مرشح",
+    "otherAisles": "أقسام أخرى",
+    "aisle": "{{type}} · {{genre}}",
+    "popularIn": "الأكثر رواجاً · {{genre}}",
+    "retry": "إعادة المحاولة",
+    "shown": "تم عرض {{shown}} من أصل {{total}}",
+    "end_zero": "لا توجد منتجات",
+    "end_one": "شاهدتم المنتج الوحيد في هذا القسم",
+    "end_two": "شاهدتم المنتجين في هذا القسم",
+    "end_few": "شاهدتم كل المنتجات ({{count}})",
+    "end_many": "شاهدتم كل المنتجات ({{count}})",
+    "end_other": "شاهدتم كل المنتجات ({{count}})"
   },
   "filters": {
     "title": "تصفية",
@@ -68,7 +98,46 @@
     "promo": "عروض",
     "inStock": "متوفر",
     "age": "العمر",
-    "allAges": "الكل"
+    "allAges": "الكل",
+    "close": "إغلاق المرشحات",
+    "reset": "إعادة الضبط",
+    "apply": "تطبيق",
+    "show_zero": "لا توجد منتجات",
+    "show_one": "عرض منتج واحد",
+    "show_two": "عرض منتجين",
+    "show_few": "عرض {{count}} منتجات",
+    "show_many": "عرض {{count}} منتجًا",
+    "show_other": "عرض {{count}} منتج",
+    "showNone": "لا توجد منتجات",
+    "optionCount_zero": "لا منتجات",
+    "optionCount_one": "منتج واحد",
+    "optionCount_two": "منتجان",
+    "optionCount_few": "{{count}} منتجات",
+    "optionCount_many": "{{count}} منتجًا",
+    "optionCount_other": "{{count}} منتج",
+    "category": "الفئة",
+    "size": "المقاس",
+    "color": "اللون",
+    "brand": "العلامة التجارية",
+    "availability": "التوفر",
+    "ageRange": "{{range}} سنوات",
+    "sizeValue": "المقاس {{size}}",
+    "active": "المرشحات النشطة",
+    "remove": "إزالة المرشح {{label}}",
+    "activeCount_zero": "لا مرشحات نشطة",
+    "activeCount_one": "مرشح نشط واحد",
+    "activeCount_two": "مرشحان نشطان",
+    "activeCount_few": "{{count}} مرشحات نشطة",
+    "activeCount_many": "{{count}} مرشحًا نشطًا",
+    "activeCount_other": "{{count}} مرشح نشط",
+    "loadError": "تعذر تحميل المرشحات.",
+    "allCategories": "الكل",
+    "price": "السعر (د.ت)",
+    "priceMin": "الأدنى",
+    "priceMax": "الأقصى",
+    "priceRange": "{{min}} – {{max}} د.ت",
+    "priceFrom": "من {{min}} د.ت",
+    "priceUpTo": "حتى {{max}} د.ت"
   },
   "product": {
     "loading": "جاري تحميل المنتج…",
@@ -92,7 +161,71 @@
     "favAdded": "تمت الإضافة للمفضلة",
     "favRemoved": "تمت الإزالة من المفضلة",
     "cartSoon": "إضافة إلى السلة — قريباً في مرحلة الطلب.",
-    "brandPage": "عرض العلامة"
+    "brandPage": "عرض العلامة",
+    "oneSize": "مقاس واحد",
+    "soldOutShort": "نفد",
+    "unavailableInColor": "غير متوفر بهذا اللون",
+    "variantSoldOut": "نفد هذا المقاس — اترك بريدك الإلكتروني لنُعلمك عند توفره.",
+    "lowStock_zero": "نفدت الكمية",
+    "lowStock_one": "بقيت قطعة واحدة فقط",
+    "lowStock_two": "بقيت قطعتان فقط",
+    "lowStock_few": "بقيت {{count}} قطع فقط",
+    "lowStock_many": "بقيت {{count}} قطعة فقط",
+    "lowStock_other": "بقيت {{count}} قطعة فقط",
+    "notifyMe": "نبّهني",
+    "addShort": "أضف",
+    "stickyLabel": "شراء سريع",
+    "changeVariant": "الخيار المحدد: {{variant}}. تعديل"
+  },
+  "gallery": {
+    "roledescription": "معرض صور",
+    "label": "صور {{title}}",
+    "zoomIn": "تكبير الصورة",
+    "zoomOut": "تصغير الصورة",
+    "previous": "الصورة السابقة",
+    "next": "الصورة التالية",
+    "position": "الصورة {{n}} من {{total}}",
+    "show": "عرض الصورة {{n}} من {{total}}",
+    "thumbnails": "الصور المصغّرة",
+    "imageAlt": "{{title}} — الصورة {{n}} من {{total}}"
+  },
+  "sizeGuide": {
+    "open": "دليل المقاسات",
+    "title": "دليل المقاسات",
+    "close": "إغلاق دليل المقاسات",
+    "intro": "قياسات الجسم بالسنتيمتر. إذا كنت بين مقاسين، اختر الأكبر.",
+    "selected": "المقاس المحدد",
+    "years_zero": "{{count}} سنة",
+    "years_one": "سنة واحدة",
+    "years_two": "سنتان",
+    "years_few": "{{count}} سنوات",
+    "years_many": "{{count}} سنة",
+    "years_other": "{{count}} سنة",
+    "tabs": {
+      "femme": "نساء",
+      "homme": "رجال",
+      "enfant": "أطفال",
+      "chaussures": "بالغون",
+      "chaussuresEnfant": "أطفال"
+    },
+    "cols": {
+      "size": "المقاس",
+      "fr": "FR",
+      "chest": "محيط الصدر",
+      "waist": "محيط الخصر",
+      "hips": "محيط الورك",
+      "age": "العمر",
+      "height": "الطول",
+      "eu": "مقاس الحذاء EU",
+      "foot": "طول القدم"
+    },
+    "howTo": {
+      "chest": "قِس أفقيًا عند أعرض جزء من الصدر.",
+      "waist": "قِس عند أنحف جزء من الخصر دون شدّ.",
+      "hips": "قِس عند أعرض جزء من الورك والقدمان متلاصقتان.",
+      "height": "قِس الطفل واقفًا دون حذاء وظهره إلى الحائط.",
+      "foot": "ضع القدم على ورقة وقِس من الكعب إلى طرف أطول إصبع."
+    }
   },
   "auth": {
     "eyebrow": "دخول العميل",
@@ -112,6 +245,7 @@
     "loading": "…",
     "loggingIn": "جارٍ تسجيل الدخول…",
     "invalidCredentials": "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+    "accountDisabled": "تم تعطيل هذا الحساب. يُرجى الاتصال بالدعم.",
     "loginError": "تعذر تسجيل الدخول. تحقق من بياناتك وحاول مجدداً.",
     "emailTaken": "عنوان البريد الإلكتروني مستخدم بالفعل.",
     "registrationError": "تعذر إنشاء الحساب. حاول مجدداً.",
@@ -129,7 +263,8 @@
     "resetToken": "الرمز",
     "resetSubmit": "إعادة التعيين",
     "resetDone": "تم التحديث — جارٍ الدخول…",
-    "passwordMismatch": "كلمتا المرور غير متطابقتين"
+    "passwordMismatch": "كلمتا المرور غير متطابقتين",
+    "confirmPassword": "تأكيد كلمة المرور"
   },
   "account": {
     "eyebrow": "حساب العميل",
@@ -156,7 +291,8 @@
     "saved": "تم تحديث الملف",
     "cancel": "إلغاء",
     "noOrders": "لا توجد طلبات بعد.",
-    "noFavorites": "لا توجد مفضلات."
+    "noFavorites": "لا توجد مفضلات.",
+    "addressLabelPlaceholder": "المنزل، العمل…"
   },
   "admin": {
     "eyebrow": "لوحة التحكم",
@@ -224,6 +360,15 @@
     "productCreated": "تم إنشاء المنتج",
     "productUpdated": "تم تحديث المنتج",
     "formIncomplete": "النموذج غير مكتمل",
+    "formPriceInvalid": "يجب أن يكون السعر عددًا صحيحًا بالمليم أكبر من 0.",
+    "formPromoInvalid": "يجب أن يكون سعر التخفيض عددًا صحيحًا أكبر من 0 وأقل من السعر.",
+    "formStockInvalid": "يجب أن يكون المخزون عددًا صحيحًا بين 0 و100000.",
+    "slugInvalid": "رابط غير صالح: أحرف لاتينية صغيرة وأرقام وشرطات فقط.",
+    "imageTypeInvalid": "صيغة غير مدعومة (JPEG أو PNG أو WebP أو AVIF).",
+    "imageTooBig": "الصورة كبيرة جدًا (15 ميغابايت كحد أقصى).",
+    "imageTooMany": "10 صور كحد أقصى لكل منتج.",
+    "imageDecode": "تعذّرت قراءة هذه الصورة.",
+    "cancelOrderConfirm": "هل تريد إلغاء الطلب {{numero}}؟ سيُعاد المخزون.",
     "createCoupon": "إنشاء قسيمة",
     "couponCode": "الرمز",
     "couponType": "النوع",
@@ -232,7 +377,10 @@
     "couponValue": "القيمة",
     "couponMin": "حد أدنى للمجموع",
     "couponMaxUses": "أقصى استخدامات (0 = ∞)",
-    "couponCreated": "تم إنشاء القسيمة"
+    "couponCreated": "تم إنشاء القسيمة",
+    "sku": "رمز المخزون (SKU)",
+    "slug": "المعرّف في الرابط",
+    "auto": "تلقائي"
   },
   "cart": {
     "eyebrow": "اختيارك",
@@ -251,7 +399,21 @@
     "checkout": "إتمام الطلب",
     "viewCart": "عرض السلة",
     "continueShopping": "متابعة التسوق",
-    "summary": "الملخص"
+    "summary": "الملخص",
+    "freeShippingRemaining": "تبقّى {{amount}} للحصول على توصيل مجاني",
+    "freeShippingReached": "لقد حصلت على التوصيل المجاني",
+    "freeShippingProgress": "التقدّم نحو التوصيل المجاني",
+    "increase": "زيادة كمية {{title}}",
+    "decrease": "إنقاص كمية {{title}}",
+    "removeItem": "إزالة {{title}} من السلة",
+    "updateError": "تعذّر تحديث الكمية",
+    "stamp": "حقيبة",
+    "itemCount_zero": "لا قطع",
+    "itemCount_one": "قطعة واحدة",
+    "itemCount_two": "قطعتان",
+    "itemCount_few": "{{count}} قطع",
+    "itemCount_many": "{{count}} قطعة",
+    "itemCount_other": "{{count}} قطعة"
   },
   "checkout": {
     "eyebrow": "إتمام الطلب",
@@ -280,7 +442,11 @@
     "back": "رجوع",
     "placeOrder": "تأكيد الطلب",
     "placing": "جاري الإرسال…",
-    "error": "تعذر إنشاء الطلب"
+    "error": "تعذر إنشاء الطلب",
+    "shippingFrom": "ابتداءً من {{amount}}",
+    "phoneHint": "مثال: ‎+216 20 123 456",
+    "backToCart": "تعديل السلة",
+    "quoteError": "تعذّر إعادة حساب الملخص. المبالغ المعروضة تقديرية."
   },
   "order": {
     "title": "شكراً",
@@ -312,7 +478,8 @@
     "code": "404",
     "title": "الصفحة غير موجودة",
     "body": "هذا العنوان غير موجود في الكتالوج.",
-    "cta": "العودة للرئيسية"
+    "cta": "العودة للرئيسية",
+    "stamp": "ضائع"
   },
   "footer": {
     "line": "أزياء نساء · رجال · أطفال — دينار تونسي · الدفع عند الاستلام.",
@@ -341,6 +508,44 @@
     "vetements": "ملابس",
     "chaussures": "أحذية",
     "accessoires": "إكسسوارات"
+  },
+  "subcategories": {
+    "blazers": "بليزرات",
+    "jeans": "جينز",
+    "chemises": "قمصان",
+    "pantalons": "سراويل",
+    "tops": "بلوزات",
+    "bottines": "أحذية بوت قصيرة",
+    "robes": "فساتين",
+    "manteaux": "معاطف",
+    "sacs": "حقائب",
+    "jupes": "تنانير",
+    "tshirts": "تيشيرتات",
+    "polos": "قمصان بولو",
+    "sweats": "سويتشيرتات",
+    "baskets": "أحذية رياضية",
+    "vestes": "سترات",
+    "ceintures": "أحزمة",
+    "casquettes": "قبعات"
+  },
+  "search": {
+    "title": "البحث",
+    "label": "ابحث عن منتج أو علامة تجارية أو فئة",
+    "placeholder": "منتجات، علامات، فئات…",
+    "close": "إغلاق البحث",
+    "results": "النتائج",
+    "recent": "عمليات البحث الأخيرة",
+    "clearRecent": "مسح السجل",
+    "explore": "استكشاف",
+    "products": "المنتجات",
+    "brands": "العلامات التجارية",
+    "categories": "الفئات",
+    "aisle": "{{type}} · {{genre}}",
+    "loading": "جاري البحث…",
+    "noResults": "لا توجد نتائج لـ «{{query}}»",
+    "hintNavigate": "تنقل",
+    "hintOpen": "فتح",
+    "hintClose": "إغلاق"
   },
   "marquee": {
     "text": "ملابس"
@@ -374,7 +579,21 @@
     "verifiedHint": "سيحمل رأيك شارة «شراء موثّق» بعد التسليم.",
     "loadMore": "عرض المزيد من الآراء",
     "hiddenNote": "رأيك مخفي حاليًا من طرف الإشراف.",
-    "chooseRating": "اختر تقييمًا"
+    "chooseRating": "اختر تقييمًا",
+    "verifiedShare_zero": "مشتريات موثّقة: {{count}} من {{total}}",
+    "verifiedShare_one": "مشتريات موثّقة: {{count}} من {{total}}",
+    "verifiedShare_two": "مشتريات موثّقة: {{count}} من {{total}}",
+    "verifiedShare_few": "مشتريات موثّقة: {{count}} من {{total}}",
+    "verifiedShare_many": "مشتريات موثّقة: {{count}} من {{total}}",
+    "verifiedShare_other": "مشتريات موثّقة: {{count}} من {{total}}",
+    "verifiedLegend": "رأي كُتب بعد استلام هذا المنتج.",
+    "distribution": "توزيع التقييمات",
+    "distributionRow": "{{n}} نجوم: {{count}} ({{percent}})",
+    "sortLabel": "ترتيب حسب",
+    "sortRecent": "الأحدث",
+    "sortTop": "الأعلى تقييمًا",
+    "error": "تعذّر حفظ رأيك. حاول مرة أخرى.",
+    "loadError": "تعذّر تحميل الآراء."
   },
   "related": {
     "similar": "قد يعجبك أيضًا",
@@ -387,7 +606,8 @@
     "email": "بريدك الإلكتروني",
     "submit": "أبلغني",
     "done": "تم! ستصلك رسالة عند عودته إلى المخزون.",
-    "alreadyInStock": "هذا الخيار متوفر حاليًا."
+    "alreadyInStock": "هذا الخيار متوفر حاليًا.",
+    "error": "تعذّر التسجيل حاليًا. حاول مرة أخرى."
   },
   "quote": {
     "apply": "تطبيق",
@@ -487,6 +707,10 @@
     "brandDeleted": "تم حذف العلامة.",
     "delete": "حذف",
     "deleteConfirm": "حذف نهائي؟ لا يمكن التراجع عن هذا الإجراء.",
+    "couponInvalid": "قيم غير صالحة: يلزم أعداد صحيحة (النسبة بين 1 و100).",
+    "userAdjustInvalid": "أدخل عددًا صحيحًا غير صفري (100000 كحد أقصى بالقيمة المطلقة).",
+    "userRoleConfirm": "هل تريد تغيير دور {{name}}؟",
+    "userBlockConfirm": "هل تريد حظر {{name}}؟ لن يتمكن من تسجيل الدخول.",
     "cancel": "إلغاء",
     "edit": "تعديل",
     "save": "حفظ",
@@ -515,6 +739,89 @@
     "couponExpiresField": "تاريخ الانتهاء",
     "productDelete": "حذف المنتج",
     "productDeleted": "تم حذف المنتج.",
-    "lowStockAlert": "{{n}} نسخة بمخزون منخفض أو نافد"
+    "lowStockAlert": "{{n}} نسخة بمخزون منخفض أو نافد",
+    "roleClient": "زبون",
+    "roleAdmin": "مشرف"
+  },
+  "validation": {
+    "nameRequired": "أدخل اسمك الكامل (حرفان على الأقل).",
+    "phoneRequired": "رقم الهاتف إلزامي.",
+    "phoneInvalid": "رقم تونسي غير صالح: 8 أرقام، مع ‎+216 أو بدونه.",
+    "emailInvalid": "البريد الإلكتروني غير صالح.",
+    "addressMin": "العنوان قصير جدًا (5 أحرف على الأقل).",
+    "governorateRequired": "اختر ولايتك."
+  },
+  "apiErrors": {
+    "OUT_OF_STOCK": "أحد المنتجات لم يعد متوفرًا بالكمية المطلوبة. يُرجى تعديل سلتك.",
+    "COUPON_INVALID": "رمز الخصم غير موجود أو لم يعد صالحًا.",
+    "COUPON_EXPIRED": "انتهت صلاحية رمز الخصم.",
+    "COUPON_EXHAUSTED": "بلغ رمز الخصم الحدّ الأقصى لعدد الاستخدامات.",
+    "COUPON_MIN": "مبلغ سلتك غير كافٍ لاستعمال رمز الخصم هذا.",
+    "LOYALTY_INSUFFICIENT": "رصيد نقاطك غير كافٍ. قلّل عدد النقاط المستعملة.",
+    "NETWORK": "تعذّر الاتصال بالخادم. تحقّق من الشبكة ثم أعد المحاولة."
+  },
+  "governorates": {
+    "Ariana": "أريانة",
+    "Béja": "باجة",
+    "Ben Arous": "بن عروس",
+    "Bizerte": "بنزرت",
+    "Gabès": "قابس",
+    "Gafsa": "قفصة",
+    "Jendouba": "جندوبة",
+    "Kairouan": "القيروان",
+    "Kasserine": "القصرين",
+    "Kébili": "قبلي",
+    "Kef": "الكاف",
+    "Mahdia": "المهدية",
+    "Manouba": "منوبة",
+    "Médenine": "مدنين",
+    "Monastir": "المنستير",
+    "Nabeul": "نابل",
+    "Sfax": "صفاقس",
+    "Sidi Bouzid": "سيدي بوزيد",
+    "Siliana": "سليانة",
+    "Sousse": "سوسة",
+    "Tataouine": "تطاوين",
+    "Tozeur": "توزر",
+    "Tunis": "تونس",
+    "Zaghouan": "زغوان"
+  },
+  "common": {
+    "close": "إغلاق",
+    "breadcrumb": "مسار التنقل",
+    "currency": "د.ت",
+    "currencyName": "دينار تونسي"
+  },
+  "theme": {
+    "label": "المظهر: {{mode}}",
+    "light": "فاتح",
+    "dark": "داكن",
+    "system": "حسب النظام"
+  },
+  "seo": {
+    "defaultDescription": "موضة تونسية بإيقاع عالمي — من دفتر الإطلالات إلى السلة. توصيل في كل تونس والدفع عند الاستلام."
+  },
+  "colors": {
+    "beige": "بيج",
+    "blanc": "أبيض",
+    "bleu": "أزرق",
+    "camel": "جملي",
+    "cognac": "كونياك",
+    "gris": "رمادي",
+    "kaki": "كاكي",
+    "marine": "كحلي",
+    "marron": "بني",
+    "noir": "أسود",
+    "rouge": "أحمر",
+    "vert": "أخضر",
+    "rose": "وردي",
+    "jaune": "أصفر",
+    "orange": "برتقالي",
+    "violet": "بنفسجي",
+    "bordeaux": "عنابي",
+    "doré": "ذهبي",
+    "argent": "فضي",
+    "multicolore": "متعدد الألوان",
+    "unique": "لون واحد"
   }
 }

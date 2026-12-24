@@ -7,6 +7,8 @@ import {
   fetchAdminBrands,
   updateAdminBrand,
 } from '../../lib/api'
+import { adminErrorMessage } from '../../lib/apiErrors'
+import { slugify } from '../../lib/slug'
 import type { AdminBrand, AdminBrandPayload, LocalizedText } from '../../types'
 
 const LANGS = ['fr', 'en', 'ar'] as const
@@ -59,13 +61,13 @@ export function AdminBrands() {
         ? updateAdminBrand(payload.id, payload.body)
         : createAdminBrand(payload.body),
     onSuccess: () => done(t('adminPlus.brandSaved')),
-    onError: (err: Error) => setMsg(err.message),
+    onError: (err: unknown) => setMsg(adminErrorMessage(err, t)),
   })
 
   const deleteMut = useMutation({
     mutationFn: (id: string) => deleteAdminBrand(id),
     onSuccess: () => done(t('adminPlus.brandDeleted')),
-    onError: (err: Error) => setMsg(err.message),
+    onError: (err: unknown) => setMsg(adminErrorMessage(err, t)),
   })
 
   const startEdit = (brand: AdminBrand | null) => {
@@ -89,16 +91,22 @@ export function AdminBrands() {
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
+    const creating = editing === 'new'
+    // En édition, une chaîne vide efface le champ côté serveur ; à la création on l'omet
+    const optional = (value: string) => {
+      const v = value.trim()
+      return v || (creating ? undefined : '')
+    }
     const body: AdminBrandPayload = {
       nom: form.nom,
       description: form.description,
-      slug: form.slug.trim() || undefined,
-      logo: form.logo.trim() || undefined,
-      paysOrigine: form.paysOrigine.trim() || undefined,
-      siteOfficiel: form.siteOfficiel.trim() || undefined,
+      slug: form.slug.trim() ? slugify(form.slug) : undefined,
+      logo: optional(form.logo),
+      paysOrigine: optional(form.paysOrigine),
+      siteOfficiel: optional(form.siteOfficiel),
       actif: form.actif,
     }
-    saveMut.mutate({ id: editing === 'new' ? null : editing, body })
+    saveMut.mutate({ id: creating ? null : editing, body })
   }
 
   const onDelete = (brand: AdminBrand) => {

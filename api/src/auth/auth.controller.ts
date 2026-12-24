@@ -18,6 +18,7 @@ import {
   UpdateProfileDto,
 } from './dto/auth.dto.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { OptionalJwtAuthGuard } from './guards/optional-jwt.guard.js';
 import { AuthService } from './auth.service.js';
 import type { UserDocument } from '../users/schemas/user.schema.js';
 
@@ -67,9 +68,9 @@ export class AuthController {
   }
 
   @Get('me')
-  @UseGuards(JwtAuthGuard)
-  me(@CurrentUser() user: UserDocument) {
-    return { user: this.authService.toPublic(user) };
+  @UseGuards(OptionalJwtAuthGuard)
+  me(@CurrentUser() user: UserDocument | undefined) {
+    return { user: user ? this.authService.toPublic(user) : null };
   }
 
   @Patch('me')

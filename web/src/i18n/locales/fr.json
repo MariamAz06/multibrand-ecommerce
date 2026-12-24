@@ -8,7 +8,15 @@
     "bag": "Panier",
     "login": "Compte",
     "account": "Mon compte",
-    "language": "Langue"
+    "language": "Langue",
+    "main": "Navigation principale",
+    "departments": "Rayons",
+    "mobile": "Navigation rapide",
+    "home": "Accueil",
+    "categories": "Catégories",
+    "search": "Recherche",
+    "types": "Types de produits",
+    "social": "Réseaux sociaux"
   },
   "trust": {
     "line": "Livraison partout en Tunisie · Paiement à la livraison · Retours sous 14 jours",
@@ -42,7 +50,10 @@
     },
     "apiOnline": "api connectée",
     "apiOffline": "api indisponible",
-    "apiSync": "vérification…"
+    "apiSync": "vérification…",
+    "lookEyebrow": "lookbook",
+    "lookTitle": "Le look de la saison",
+    "lookBody": "Des silhouettes composées pour vous, à porter telles quelles ou à réinventer."
   },
   "category": {
     "loading": "Chargement des produits…",
@@ -56,7 +67,18 @@
     "singleItem": "Une seule pièce est disponible dans ce rayon.",
     "exploreMore": "Explorez aussi :",
     "discoverAlso": "Découvrez aussi",
-    "moreComing": "D'autres pièces arrivent"
+    "moreComing": "D'autres pièces arrivent",
+    "emptyBody": "Ce rayon se remplit bientôt. En attendant, explorez nos autres rayons.",
+    "emptyFiltered": "Aucun article ne correspond à ces filtres",
+    "emptyFilteredBody": "Retirez un filtre ou réinitialisez la sélection pour voir plus d’articles.",
+    "relaxFilters": "Retirer un filtre",
+    "otherAisles": "Autres rayons",
+    "aisle": "{{type}} · {{genre}}",
+    "popularIn": "Populaires · {{genre}}",
+    "retry": "Réessayer",
+    "shown": "{{shown}} sur {{total}} articles affichés",
+    "end_one": "Vous avez tout vu : {{count}} article",
+    "end_other": "Vous avez tout vu : {{count}} articles"
   },
   "filters": {
     "title": "Filtres",
@@ -68,7 +90,34 @@
     "promo": "Promo",
     "inStock": "En stock",
     "age": "Âge",
-    "allAges": "Tous"
+    "allAges": "Tous",
+    "close": "Fermer les filtres",
+    "reset": "Réinitialiser",
+    "apply": "Appliquer",
+    "show_one": "Voir {{count}} article",
+    "show_other": "Voir {{count}} articles",
+    "showNone": "Aucun article",
+    "optionCount_one": "{{count}} article",
+    "optionCount_other": "{{count}} articles",
+    "category": "Catégorie",
+    "size": "Taille",
+    "color": "Couleur",
+    "brand": "Marque",
+    "availability": "Disponibilité",
+    "ageRange": "{{range}} ans",
+    "sizeValue": "Taille {{size}}",
+    "active": "Filtres actifs",
+    "remove": "Retirer le filtre {{label}}",
+    "activeCount_one": "{{count}} filtre actif",
+    "activeCount_other": "{{count}} filtres actifs",
+    "loadError": "Impossible de charger les filtres.",
+    "allCategories": "Tout voir",
+    "price": "Prix (DT)",
+    "priceMin": "Min",
+    "priceMax": "Max",
+    "priceRange": "{{min}} – {{max}} DT",
+    "priceFrom": "Dès {{min}} DT",
+    "priceUpTo": "Jusqu’à {{max}} DT"
   },
   "product": {
     "loading": "Chargement du produit…",
@@ -92,7 +141,63 @@
     "favAdded": "Ajouté aux favoris",
     "favRemoved": "Retiré des favoris",
     "cartSoon": "Ajout au panier — disponible à la phase commande.",
-    "brandPage": "Voir la marque"
+    "brandPage": "Voir la marque",
+    "oneSize": "Taille unique",
+    "soldOutShort": "épuisé",
+    "unavailableInColor": "indisponible dans cette couleur",
+    "variantSoldOut": "Épuisé dans cette taille — laissez votre email pour être prévenu du retour.",
+    "lowStock_one": "Plus qu’un article en stock",
+    "lowStock_other": "Plus que {{count}} articles en stock",
+    "notifyMe": "M’alerter",
+    "addShort": "Ajouter",
+    "stickyLabel": "Achat rapide",
+    "changeVariant": "Variante choisie : {{variant}}. Modifier"
+  },
+  "gallery": {
+    "roledescription": "galerie",
+    "label": "Photos de {{title}}",
+    "zoomIn": "Agrandir la photo",
+    "zoomOut": "Réduire la photo",
+    "previous": "Photo précédente",
+    "next": "Photo suivante",
+    "position": "Photo {{n}} sur {{total}}",
+    "show": "Afficher la photo {{n}} sur {{total}}",
+    "thumbnails": "Miniatures",
+    "imageAlt": "{{title}} — photo {{n}} sur {{total}}"
+  },
+  "sizeGuide": {
+    "open": "Guide des tailles",
+    "title": "Guide des tailles",
+    "close": "Fermer le guide des tailles",
+    "intro": "Mesures du corps en centimètres. Entre deux tailles, choisissez la plus grande.",
+    "selected": "taille sélectionnée",
+    "years_one": "{{count}} an",
+    "years_other": "{{count}} ans",
+    "tabs": {
+      "femme": "Femme",
+      "homme": "Homme",
+      "enfant": "Enfant",
+      "chaussures": "Adulte",
+      "chaussuresEnfant": "Enfant"
+    },
+    "cols": {
+      "size": "Taille",
+      "fr": "FR",
+      "chest": "Tour de poitrine",
+      "waist": "Tour de taille",
+      "hips": "Tour de hanches",
+      "age": "Âge",
+      "height": "Stature",
+      "eu": "Pointure EU",
+      "foot": "Longueur du pied"
+    },
+    "howTo": {
+      "chest": "mesurez horizontalement à l’endroit le plus fort de la poitrine.",
+      "waist": "mesurez au creux de la taille, sans serrer.",
+      "hips": "mesurez à l’endroit le plus fort des hanches, pieds joints.",
+      "height": "mesurez l’enfant debout, sans chaussures, dos au mur.",
+      "foot": "posez le pied sur une feuille et mesurez du talon au bout du plus long orteil."
+    }
   },
   "auth": {
     "eyebrow": "accès client",
@@ -112,6 +217,7 @@
     "loading": "…",
     "loggingIn": "Connexion en cours…",
     "invalidCredentials": "Adresse email ou mot de passe incorrect.",
+    "accountDisabled": "Ce compte est désactivé. Contactez le support.",
     "loginError": "Connexion impossible. Vérifiez vos informations et réessayez.",
     "emailTaken": "Cette adresse email est déjà utilisée.",
     "registrationError": "Création du compte impossible. Réessayez.",
@@ -129,7 +235,8 @@
     "resetToken": "Jeton",
     "resetSubmit": "Réinitialiser",
     "resetDone": "Mot de passe mis à jour — connexion…",
-    "passwordMismatch": "Les mots de passe ne correspondent pas"
+    "passwordMismatch": "Les mots de passe ne correspondent pas",
+    "confirmPassword": "Confirmer le mot de passe"
   },
   "account": {
     "eyebrow": "espace client",
@@ -156,7 +263,8 @@
     "saved": "Profil mis à jour",
     "cancel": "Annuler",
     "noOrders": "Aucune commande pour le moment.",
-    "noFavorites": "Aucun favori."
+    "noFavorites": "Aucun favori.",
+    "addressLabelPlaceholder": "Domicile, bureau…"
   },
   "admin": {
     "eyebrow": "back-office",
@@ -224,6 +332,15 @@
     "productCreated": "Produit créé",
     "productUpdated": "Produit mis à jour",
     "formIncomplete": "Formulaire incomplet",
+    "formPriceInvalid": "Le prix doit être un entier en millimes supérieur à 0.",
+    "formPromoInvalid": "Le prix promo doit être un entier supérieur à 0 et inférieur au prix.",
+    "formStockInvalid": "Le stock doit être un entier entre 0 et 100 000.",
+    "slugInvalid": "Slug invalide : lettres minuscules, chiffres et tirets uniquement.",
+    "imageTypeInvalid": "Format non pris en charge (JPEG, PNG, WebP ou AVIF).",
+    "imageTooBig": "Image trop lourde (15 Mo maximum).",
+    "imageTooMany": "10 photos maximum par produit.",
+    "imageDecode": "Impossible de lire cette image.",
+    "cancelOrderConfirm": "Annuler la commande {{numero}} ? Le stock sera réintégré.",
     "createCoupon": "Créer un coupon",
     "couponCode": "Code",
     "couponType": "Type",
@@ -232,7 +349,10 @@
     "couponValue": "Valeur",
     "couponMin": "Sous-total minimum",
     "couponMaxUses": "Utilisations max (0 = ∞)",
-    "couponCreated": "Coupon créé"
+    "couponCreated": "Coupon créé",
+    "sku": "SKU",
+    "slug": "Slug (URL)",
+    "auto": "auto"
   },
   "cart": {
     "eyebrow": "sélection",
@@ -251,7 +371,17 @@
     "checkout": "Commander",
     "viewCart": "Voir le panier",
     "continueShopping": "Continuer vos achats",
-    "summary": "Récapitulatif"
+    "summary": "Récapitulatif",
+    "freeShippingRemaining": "Plus que {{amount}} pour la livraison offerte",
+    "freeShippingReached": "Livraison offerte débloquée",
+    "freeShippingProgress": "Progression vers la livraison offerte",
+    "increase": "Augmenter la quantité de {{title}}",
+    "decrease": "Diminuer la quantité de {{title}}",
+    "removeItem": "Retirer {{title}} du panier",
+    "updateError": "La quantité n’a pas pu être mise à jour",
+    "stamp": "sac",
+    "itemCount_one": "{{count}} article",
+    "itemCount_other": "{{count}} articles"
   },
   "checkout": {
     "eyebrow": "checkout",
@@ -280,7 +410,11 @@
     "back": "Retour",
     "placeOrder": "Confirmer la commande",
     "placing": "Envoi…",
-    "error": "La commande n’a pas pu être créée"
+    "error": "La commande n’a pas pu être créée",
+    "shippingFrom": "dès {{amount}}",
+    "phoneHint": "Ex. +216 20 123 456",
+    "backToCart": "Modifier le panier",
+    "quoteError": "Le récapitulatif n’a pas pu être recalculé. Les montants affichés sont estimés."
   },
   "order": {
     "title": "merci",
@@ -312,7 +446,8 @@
     "code": "404",
     "title": "page introuvable",
     "body": "Cette adresse ne correspond à aucun rayon.",
-    "cta": "retour accueil"
+    "cta": "retour accueil",
+    "stamp": "perdu"
   },
   "footer": {
     "line": "Mode femme · homme · enfant — TND · cash à la livraison.",
@@ -342,6 +477,44 @@
     "chaussures": "Chaussures",
     "accessoires": "Accessoires"
   },
+  "subcategories": {
+    "blazers": "Blazers",
+    "jeans": "Jeans",
+    "chemises": "Chemises",
+    "pantalons": "Pantalons",
+    "tops": "Tops",
+    "bottines": "Bottines",
+    "robes": "Robes",
+    "manteaux": "Manteaux",
+    "sacs": "Sacs",
+    "jupes": "Jupes",
+    "tshirts": "T-shirts",
+    "polos": "Polos",
+    "sweats": "Sweats",
+    "baskets": "Baskets",
+    "vestes": "Vestes",
+    "ceintures": "Ceintures",
+    "casquettes": "Casquettes"
+  },
+  "search": {
+    "title": "Recherche",
+    "label": "Rechercher un produit, une marque ou une catégorie",
+    "placeholder": "Produits, marques, catégories…",
+    "close": "Fermer la recherche",
+    "results": "Résultats",
+    "recent": "Recherches récentes",
+    "clearRecent": "Effacer l’historique",
+    "explore": "Explorer",
+    "products": "Produits",
+    "brands": "Marques",
+    "categories": "Catégories",
+    "aisle": "{{type}} · {{genre}}",
+    "loading": "Recherche…",
+    "noResults": "Aucun résultat pour « {{query}} »",
+    "hintNavigate": "naviguer",
+    "hintOpen": "ouvrir",
+    "hintClose": "fermer"
+  },
   "marquee": {
     "text": "VÊTEMENTS"
   },
@@ -370,7 +543,17 @@
     "verifiedHint": "Votre avis portera le badge « Achat vérifié » après livraison.",
     "loadMore": "Voir plus d’avis",
     "hiddenNote": "Votre avis est actuellement masqué par la modération.",
-    "chooseRating": "Choisissez une note"
+    "chooseRating": "Choisissez une note",
+    "verifiedShare_one": "{{count}} achat vérifié sur {{total}} avis",
+    "verifiedShare_other": "{{count}} achats vérifiés sur {{total}} avis",
+    "verifiedLegend": "Avis laissé après réception de ce produit.",
+    "distribution": "Répartition des notes",
+    "distributionRow": "{{n}} étoiles : {{count}} avis ({{percent}})",
+    "sortLabel": "Trier par",
+    "sortRecent": "Plus récents",
+    "sortTop": "Mieux notés",
+    "error": "Votre avis n’a pas pu être enregistré. Réessayez.",
+    "loadError": "Les avis n’ont pas pu être chargés."
   },
   "related": {
     "similar": "Vous aimerez aussi",
@@ -383,7 +566,8 @@
     "email": "Votre email",
     "submit": "Me prévenir",
     "done": "C’est noté ! Vous recevrez un email au retour en stock.",
-    "alreadyInStock": "Cette variante est déjà disponible."
+    "alreadyInStock": "Cette variante est déjà disponible.",
+    "error": "Inscription impossible pour le moment. Réessayez."
   },
   "quote": {
     "apply": "Appliquer",
@@ -483,6 +667,10 @@
     "brandDeleted": "Marque supprimée.",
     "delete": "Supprimer",
     "deleteConfirm": "Supprimer définitivement ? Cette action est irréversible.",
+    "couponInvalid": "Valeurs invalides : entiers requis (pourcentage entre 1 et 100).",
+    "userAdjustInvalid": "Saisissez un entier non nul (100 000 maximum en valeur absolue).",
+    "userRoleConfirm": "Changer le rôle de {{name}} ?",
+    "userBlockConfirm": "Bloquer {{name}} ? Cette personne ne pourra plus se connecter.",
     "cancel": "Annuler",
     "edit": "Modifier",
     "save": "Enregistrer",
@@ -511,6 +699,89 @@
     "couponExpiresField": "Date d’expiration",
     "productDelete": "Supprimer le produit",
     "productDeleted": "Produit supprimé.",
-    "lowStockAlert": "{{n}} variante(s) en stock bas ou en rupture"
+    "lowStockAlert": "{{n}} variante(s) en stock bas ou en rupture",
+    "roleClient": "client",
+    "roleAdmin": "admin"
+  },
+  "validation": {
+    "nameRequired": "Indiquez votre nom complet (2 caractères minimum).",
+    "phoneRequired": "Le numéro de téléphone est obligatoire.",
+    "phoneInvalid": "Numéro tunisien invalide : 8 chiffres, avec ou sans +216.",
+    "emailInvalid": "Adresse email invalide.",
+    "addressMin": "Adresse trop courte (5 caractères minimum).",
+    "governorateRequired": "Choisissez votre gouvernorat."
+  },
+  "apiErrors": {
+    "OUT_OF_STOCK": "Un article n’est plus disponible dans la quantité demandée. Ajustez votre panier.",
+    "COUPON_INVALID": "Ce code promo n’existe pas ou n’est plus actif.",
+    "COUPON_EXPIRED": "Ce code promo a expiré.",
+    "COUPON_EXHAUSTED": "Ce code promo a atteint son nombre maximal d’utilisations.",
+    "COUPON_MIN": "Le montant de votre panier est insuffisant pour ce code promo.",
+    "LOYALTY_INSUFFICIENT": "Votre solde de points est insuffisant. Réduisez le nombre de points utilisés.",
+    "NETWORK": "Connexion au serveur impossible. Vérifiez votre réseau puis réessayez."
+  },
+  "governorates": {
+    "Ariana": "Ariana",
+    "Béja": "Béja",
+    "Ben Arous": "Ben Arous",
+    "Bizerte": "Bizerte",
+    "Gabès": "Gabès",
+    "Gafsa": "Gafsa",
+    "Jendouba": "Jendouba",
+    "Kairouan": "Kairouan",
+    "Kasserine": "Kasserine",
+    "Kébili": "Kébili",
+    "Kef": "Le Kef",
+    "Mahdia": "Mahdia",
+    "Manouba": "Manouba",
+    "Médenine": "Médenine",
+    "Monastir": "Monastir",
+    "Nabeul": "Nabeul",
+    "Sfax": "Sfax",
+    "Sidi Bouzid": "Sidi Bouzid",
+    "Siliana": "Siliana",
+    "Sousse": "Sousse",
+    "Tataouine": "Tataouine",
+    "Tozeur": "Tozeur",
+    "Tunis": "Tunis",
+    "Zaghouan": "Zaghouan"
+  },
+  "common": {
+    "close": "Fermer",
+    "breadcrumb": "Fil d’Ariane",
+    "currency": "DT",
+    "currencyName": "Dinars tunisiens"
+  },
+  "theme": {
+    "label": "Thème : {{mode}}",
+    "light": "clair",
+    "dark": "sombre",
+    "system": "système"
+  },
+  "seo": {
+    "defaultDescription": "Mode tunisienne, rythme international — du lookbook au panier. Livraison partout en Tunisie, paiement à la livraison."
+  },
+  "colors": {
+    "beige": "Beige",
+    "blanc": "Blanc",
+    "bleu": "Bleu",
+    "camel": "Camel",
+    "cognac": "Cognac",
+    "gris": "Gris",
+    "kaki": "Kaki",
+    "marine": "Marine",
+    "marron": "Marron",
+    "noir": "Noir",
+    "rouge": "Rouge",
+    "vert": "Vert",
+    "rose": "Rose",
+    "jaune": "Jaune",
+    "orange": "Orange",
+    "violet": "Violet",
+    "bordeaux": "Bordeaux",
+    "doré": "Doré",
+    "argent": "Argent",
+    "multicolore": "Multicolore",
+    "unique": "Unique"
   }
 }

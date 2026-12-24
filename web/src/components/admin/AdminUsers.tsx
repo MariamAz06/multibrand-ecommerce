@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fetchAdminUsers, updateAdminUser } from '../../lib/api'
+import { adminErrorMessage } from '../../lib/apiErrors'
 import { formatPrice, resolveLocale } from '../../lib/format'
+import { useAuthStore } from '../../store/authStore'
 import type { AdminUser } from '../../types'
 import { Icon } from '../Icon'
 
@@ -10,6 +12,7 @@ import { Icon } from '../Icon'
 export function AdminUsers() {
   const { t, i18n } = useTranslation()
   const qc = useQueryClient()
+  const meId = useAuthStore((s) => s.user?._id)
   const [q, setQ] = useState('')
   const [debounced, setDebounced] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
@@ -33,15 +36,35 @@ export function AdminUsers() {
       setMsg(t('adminPlus.userUpdated'))
       void qc.invalidateQueries({ queryKey: ['admin-users'] })
     },
-    onError: (err: Error) => setMsg(err.message),
+    onError: (err: unknown) => setMsg(adminErrorMessage(err, t)),
   })
 
   const adjustPoints = (user: AdminUser) => {
     const raw = window.prompt(t('adminPlus.userAdjustPrompt'), '')
     if (raw === null) return
-    const n = Math.trunc(Number(raw))
-    if (!Number.isFinite(n) || n === 0) return
+    const n = Number(raw.trim())
+    if (raw.trim() === '' || !Number.isInteger(n) || n === 0 || Math.abs(n) > 100_000) {
+      setMsg(t('adminPlus.userAdjustInvalid'))
+      return
+    }
+    setMsg(null)
     mut.mutate({ id: user._id, body: { ajustementPoints: n } })
+  }
+
+  const changeRole = (user: AdminUser, role: 'client' | 'admin') => {
+    if (role === user.role) return
+    if (!window.confirm(t('adminPlus.userRoleConfirm', { name: user.nom }))) return
+    setMsg(null)
+    mut.mutate({ id: user._id, body: { role } })
+  }
+
+  const toggleBlocked = (user: AdminUser) => {
+    // Bloquer coupe l'accès du client ; débloquer est sans risque
+    if (user.actif && !window.confirm(t('adminPlus.userBlockConfirm', { name: user.nom }))) {
+      return
+    }
+    setMsg(null)
+    mut.mutate({ id: user._id, body: { actif: !user.actif } })
   }
 
   return (
@@ -74,7 +97,7 @@ export function AdminUsers() {
                 <tr>
                   <th>{t('adminPlus.tabUsers')}</th>
                   <th>{t('adminPlus.userRole')}</th>
-                  <th>{t('loyalty.title', { defaultValue: 'Fidélité' })}</th>
+                  <th>{t('loyalty.title')}</th>
                   <th>{t('admin.orders')}</th>
                   <th>
                     <span className="sr-only">{t('admin.actions')}</span>
@@ -108,16 +131,13 @@ export function AdminUsers() {
                         className="field-select"
                         aria-label={t('adminPlus.userRole')}
                         value={user.role}
-                        disabled={mut.isPending}
+                        disabled={mut.isPending || user._id === meId}
                         onChange={(e) =>
-                          mut.mutate({
-                            id: user._id,
-                            body: { role: e.target.value as 'client' | 'admin' },
-                          })
+                          changeRole(user, e.target.value as 'client' | 'admin')
                         }
                       >
-                        <option value="client">client</option>
-                        <option value="admin">admin</option>
+                        <option value="client">{t('adminPlus.roleClient')}</option>
+                        <option value="admin">{t('adminPlus.roleAdmin')}</option>
                       </select>
                     </td>
                     <td>{t('adminPlus.userPoints', { n: user.pointsFidelite })}</td>
@@ -140,10 +160,8 @@ export function AdminUsers() {
                         <button
                           type="button"
                           className="btn-ghost admin-detail-btn"
-                          onClick={() =>
-                            mut.mutate({ id: user._id, body: { actif: !user.actif } })
-                          }
-                          disabled={mut.isPending}
+                          onClick={() => toggleBlocked(user)}
+                          disabled={mut.isPending || user._id === meId}
                         >
                           {user.actif
                             ? t('adminPlus.userBlock')

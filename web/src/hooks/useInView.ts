@@ -1,10 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
+import { prefersReducedMotion } from '../lib/motion'
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  )
+const FALLBACK_MS = 1200
+
+/**
+ * Filet de sécurité partagé : un seul minuteur pour tous les éléments en attente.
+ * Ils sont affichés dans la même tâche, donc en un seul rendu React groupé
+ * (un minuteur par carte provoquait autant de rendus successifs).
+ */
+const pending = new Set<() => void>()
+let fallbackTimer = 0
+
+function scheduleFallback(show: () => void) {
+  pending.add(show)
+  if (!fallbackTimer) {
+    fallbackTimer = window.setTimeout(() => {
+      fallbackTimer = 0
+      const due = [...pending]
+      pending.clear()
+      for (const fn of due) fn()
+    }, FALLBACK_MS)
+  }
+  return () => {
+    pending.delete(show)
+  }
 }
 
 /** Active une classe une fois l’élément visible — jamais bloqué invisible */
@@ -17,40 +36,32 @@ export function useInView<T extends HTMLElement>(
   useEffect(() => {
     if (visible) return
     const el = ref.current
-    let io: IntersectionObserver | null = null
+    if (!el) {
+      const timer = window.setTimeout(() => setVisible(true), 0)
+      return () => window.clearTimeout(timer)
+    }
+
     let done = false
     const show = () => {
       if (done) return
       done = true
       setVisible(true)
-      io?.disconnect()
+      io.disconnect()
     }
-
-    // Sans élément, on affiche au prochain tick ; sinon filet de sécurité
-    const fallback = window.setTimeout(show, el ? 1200 : 0)
-
-    if (el) {
-      // Déjà dans le viewport au montage : affichage dès la première frame
-      const rect = el.getBoundingClientRect()
-      const raf =
-        rect.top < window.innerHeight && rect.bottom > 0
-          ? window.requestAnimationFrame(show)
-          : 0
-      io = new IntersectionObserver(
-        ([entry]) => {
-          if (entry?.isIntersecting) show()
-        },
-        { rootMargin, threshold: 0.01 },
-      )
-      io.observe(el)
-      return () => {
-        io?.disconnect()
-        window.cancelAnimationFrame(raf)
-        window.clearTimeout(fallback)
-      }
+    // La première notification (frame suivante) couvre aussi l'élément déjà visible au montage,
+    // sans lecture de géométrie qui forcerait un layout pendant le rendu
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) show()
+      },
+      { rootMargin, threshold: 0.01 },
+    )
+    io.observe(el)
+    const cancelFallback = scheduleFallback(show)
+    return () => {
+      io.disconnect()
+      cancelFallback()
     }
-
-    return () => window.clearTimeout(fallback)
   }, [rootMargin, visible])
 
   return { ref, visible }

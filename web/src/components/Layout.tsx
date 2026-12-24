@@ -7,10 +7,13 @@ import { Header } from './Header'
 import { Icon, type IconName } from './Icon'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { ScrollProgress } from './ScrollProgress'
-// import { SmoothScroll } from './SmoothScroll'
+import { ScrollManager } from './ScrollManager'
 import { BottomNav } from './BottomNav'
 import { CartAddedListener } from './CartAddedListener'
+import { CartSync } from './CartSync'
 import { CommandPalette } from './CommandPalette'
+import { Picture } from './Picture'
+import { BRAND_LOGO_WIDTHS } from '../lib/brand'
 import { ToastProvider } from './ui'
 
 const CartDrawer = lazy(() =>
@@ -44,20 +47,25 @@ export function Layout() {
   const isHome = pathParts.length <= 1
   const isAdmin = pathParts[1] === 'admin'
   const [email, setEmail] = useState('')
-  const [subscribed, setSubscribed] = useState(false)
 
+  // Pas de service d'envoi de newsletter : l'inscription ouvre un email pré-rempli
+  // vers la boutique plutôt que d'afficher un faux message de succès.
   const onSubscribe = (e: FormEvent) => {
     e.preventDefault()
-    if (!email.trim()) return
-    setSubscribed(true)
+    const address = email.trim()
+    if (!address) return
+    window.location.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(
+      t('footer.newsletter'),
+    )}&body=${encodeURIComponent(address)}`
     setEmail('')
   }
 
   if (isAdmin) {
     return (
       <div className="site-shell layout-admin">
+        <ScrollManager />
         <AuthBootstrap />
-        <main key={location.pathname} className="flex-1">
+        <main key={location.pathname} className="site-main flex-1">
           <Outlet />
         </main>
       </div>
@@ -69,13 +77,14 @@ export function Layout() {
     <div
       className={`site-shell${isHome ? ' layout-home' : ' layout-inner'}`}
     >
-      {/* <SmoothScroll /> */}
+      <ScrollManager />
       <ScrollProgress />
       <AuthBootstrap />
+      <CartSync />
       <CartAddedListener />
       <CommandPalette />
       <Header />
-      <main key={location.pathname} className="flex-1 page-enter">
+      <main key={location.pathname} className="site-main flex-1 page-enter">
         <Outlet />
       </main>
 
@@ -93,14 +102,18 @@ export function Layout() {
       <footer className="site-footer">
         <div className="site-footer-inner">
           <div className="site-footer-col site-footer-col--brand">
-            <img
+            <Picture
               className="site-footer-logo"
               src="/brand/logo-light.png"
+              widths={BRAND_LOGO_WIDTHS}
+              sizes="(min-width: 900px) 25vw, calc(100vw - 3rem)"
               alt={t('brand')}
+              width={865}
+              height={887}
             />
-            <p className="eyebrow mt-4">ss27 · tunis</p>
+            <p className="eyebrow mt-4">{t('home.season')}</p>
             <p className="site-footer-copy mt-3">{t('footer.line')}</p>
-            <ul className="footer-social" aria-label="social">
+            <ul className="footer-social" aria-label={t('nav.social')}>
               {SOCIAL.map((s) => (
                 <li key={s.label}>
                   <a
@@ -227,28 +240,20 @@ export function Layout() {
                 className="footer-newsletter-input"
                 placeholder={t('footer.emailPlaceholder')}
                 value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value)
-                  if (subscribed) setSubscribed(false)
-                }}
+                onChange={(e) => setEmail(e.target.value)}
               />
               <button type="submit" className="btn-primary btn-icon">
                 <Icon name="mail" size={16} />
                 {t('footer.subscribe')}
               </button>
             </form>
-            {subscribed ? (
-              <p className="footer-newsletter-note" role="status">
-                <Icon name="check" size={14} /> {t('footer.subscribe')}
-              </p>
-            ) : null}
           </div>
         </div>
 
         <div className="site-footer-bottom">
           <div className="site-footer-meta">
             <span>{t('footer.cod')}</span>
-            <span>tnd</span>
+            <span>{t('common.currency')}</span>
           </div>
           <LanguageSwitcher />
           <ul className="site-footer-legal">

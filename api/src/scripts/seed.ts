@@ -368,7 +368,7 @@ const products: Array<{
     sousCategorie: 'sacs',
     prix: 349000,
     images: [
-      img('photo-1590874103328-eac38a674692'),
+      img('photo-1584917865442-de89df76afd3'),
       img('photo-1548036328-c9fa89d128fa'),
     ],
     variantes: [
@@ -443,7 +443,7 @@ const products: Array<{
     sousCategorie: 'jeans',
     prix: 289000,
     images: [
-      img('photo-1542272454315-7ad88f7b1ddf'),
+      img('photo-1541099649105-f69ad21f3246'),
       img('photo-1475178626620-a4d074967452'),
     ],
     variantes: [
@@ -520,7 +520,7 @@ const products: Array<{
     sousCategorie: 'polos',
     prix: 329000,
     images: [
-      img('photo-1625910513413-d7ed9e7a0d4d'),
+      img('photo-1586363104862-3a5e2ab60d99'),
       img('photo-1618354691373-d851c5c3a990'),
     ],
     variantes: [
@@ -548,7 +548,7 @@ const products: Array<{
     prix: 379000,
     images: [
       img('photo-1556821840-3a63f95609a7'),
-      img('photo-1578587018452-892bddd04389'),
+      img('photo-1578768079052-aa76e52ff62e'),
     ],
     variantes: sizesSML('LA-SW-GR', 'Gris', [6, 9, 5]),
     tags: ['sweat', 'lacoste'],
@@ -673,7 +673,7 @@ const products: Array<{
     sousCategorie: 'ceintures',
     prix: 289000,
     images: [
-      img('photo-1624222247344-550fb60583fd'),
+      img('photo-1614252369475-531eba835eb1'),
       img('photo-1553062407-98eeb64c6a62'),
     ],
     variantes: [
@@ -700,7 +700,7 @@ const products: Array<{
     sousCategorie: 'polos',
     prix: 359000,
     images: [
-      img('photo-1586790170083-2f9ceadc363d'),
+      img('photo-1581655353564-df123a1eb820'),
       img('photo-1618354691373-d851c5c3a990'),
     ],
     variantes: [
@@ -796,51 +796,85 @@ async function seed() {
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error('MONGODB_URI manquant dans .env');
 
+  // Garde-fou : le seed ne doit jamais tourner par accident sur une base de production.
+  if (process.env.NODE_ENV === 'production' && process.env.SEED_FORCE !== 'true') {
+    throw new Error(
+      'Seed refusé avec NODE_ENV=production (définir SEED_FORCE=true pour forcer).',
+    );
+  }
+  const reset = process.argv.includes('--reset');
+
   await mongoose.connect(uri);
   console.log('Connecté à MongoDB');
 
-  await Promise.all([
-    Brand.deleteMany({}),
-    Category.deleteMany({}),
-    Product.deleteMany({}),
-  ]);
+  // Par défaut : upsert par slug (relançable sans perdre commandes, stock, avis…).
+  // `--reset` : repart d'un catalogue vierge (marques, catégories, produits).
+  if (reset) {
+    await Promise.all([
+      Brand.deleteMany({}),
+      Category.deleteMany({}),
+      Product.deleteMany({}),
+    ]);
+    console.log('Catalogue réinitialisé (--reset)');
+  }
 
-  const insertedBrands = await Brand.insertMany([...brands]);
+  await Brand.bulkWrite(
+    brands.map((b) => ({
+      updateOne: {
+        filter: { slug: b.slug },
+        update: { $set: b },
+        upsert: true,
+      },
+    })),
+  );
+  const insertedBrands = await Brand.find({
+    slug: { $in: brands.map((b) => b.slug) },
+  }).exec();
   const brandBySlug = Object.fromEntries(
     insertedBrands.map((b) => [b.slug, b]),
   );
 
-  await Category.insertMany(
+  await Category.bulkWrite(
     categoryDefs.map(([genre, type, fr, en, ar]) => ({
-      nom: L(fr, en, ar),
-      slug: `${genre}-${type}`,
-      genre,
-      type,
+      updateOne: {
+        filter: { slug: `${genre}-${type}` },
+        update: { $set: { nom: L(fr, en, ar), slug: `${genre}-${type}`, genre, type } },
+        upsert: true,
+      },
     })),
   );
 
-  await Product.insertMany(
+  await Product.bulkWrite(
     products.map((p) => {
       const brand = brandBySlug[p.brandSlug];
       if (!brand) throw new Error(`Marque manquante: ${p.brandSlug}`);
       return {
-        titre: p.titre,
-        slug: p.slug,
-        description: p.description,
-        brandId: brand._id,
-        brandSlug: brand.slug,
-        brandNom: brand.nom,
-        genre: p.genre,
-        type: p.type,
-        sousCategorie: p.sousCategorie,
-        prix: p.prix,
-        prixPromo: p.prixPromo,
-        images: p.images,
-        variantes: p.variantes,
-        tags: p.tags,
-        trancheAge: p.trancheAge,
-        popularite: p.popularite,
-        actif: true,
+        updateOne: {
+          filter: { slug: p.slug },
+          update: {
+            $set: {
+              titre: p.titre,
+              slug: p.slug,
+              description: p.description,
+              brandId: brand._id,
+              brandSlug: brand.slug,
+              brandNom: brand.nom,
+              brandActif: brand.actif !== false,
+              genre: p.genre,
+              type: p.type,
+              sousCategorie: p.sousCategorie,
+              prix: p.prix,
+              prixPromo: p.prixPromo,
+              images: p.images,
+              tags: p.tags,
+              trancheAge: p.trancheAge,
+              actif: true,
+            },
+            // Le stock et la popularité vivent : un re-seed ne les remet pas à zéro.
+            $setOnInsert: { variantes: p.variantes, popularite: p.popularite },
+          },
+          upsert: true,
+        },
       };
     }),
   );
@@ -855,29 +889,34 @@ async function seed() {
     await User.findOneAndUpdate(
       { email: adminEmail },
       {
-        email: adminEmail,
-        passwordHash: adminHash,
-        nom: process.env.ADMIN_NAME?.trim() || 'Administrateur',
-        role: 'admin',
-        adresses: [],
-        favoris: [],
+        $set: {
+          email: adminEmail,
+          passwordHash: adminHash,
+          nom: process.env.ADMIN_NAME?.trim() || 'Administrateur',
+          role: 'admin',
+        },
+        // Ne pas écraser adresses / favoris / points d'un compte existant
+        $setOnInsert: { adresses: [], favoris: [] },
       },
-      { upsert: true, new: true },
+      { upsert: true, returnDocument: 'after' },
     );
   }
 
   await Coupon.findOneAndUpdate(
     { code: 'BIENVENUE10' },
     {
-      code: 'BIENVENUE10',
-      type: 'percent',
-      valeur: 10,
-      minSousTotal: 50000,
-      maxUses: 1000,
-      usedCount: 0,
-      actif: true,
+      $set: {
+        code: 'BIENVENUE10',
+        type: 'percent',
+        valeur: 10,
+        minSousTotal: 50000,
+        maxUses: 1000,
+        actif: true,
+      },
+      // Le compteur d'utilisations n'est jamais remis à 0 par un re-seed
+      $setOnInsert: { usedCount: 0 },
     },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: 'after' },
   );
 
   console.log(

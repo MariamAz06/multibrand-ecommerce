@@ -1,8 +1,9 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
   fetchBrandBySlug,
   fetchBrands,
+  fetchFacets,
   fetchProductBySlug,
   fetchProducts,
 } from '../lib/api'
@@ -23,6 +24,25 @@ export function useProducts(
       fetchProducts({ ...filters, cursor: pageParam, limit: 20, lang }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    // Retour arrière : les pages déjà vues s'affichent sans attendre le réseau
+    staleTime: 60_000,
+  })
+}
+
+export function useCatalogFacets(
+  filters: Omit<ProductFilters, 'cursor' | 'lang' | 'limit'>,
+  enabled = true,
+) {
+  const { i18n } = useTranslation()
+  const lang = isAppLang(i18n.language) ? i18n.language : 'fr'
+  const { tri: _tri, ...facetFilters } = filters
+
+  return useQuery({
+    queryKey: ['facets', facetFilters, lang],
+    queryFn: () => fetchFacets({ ...facetFilters, lang }),
+    enabled,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
   })
 }
 

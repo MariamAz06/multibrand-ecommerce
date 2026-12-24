@@ -6,6 +6,7 @@ import { Icon } from "../components/Icon";
 import { Magnetic } from "../components/Magnetic";
 import { Marquee } from "../components/Marquee";
 import { MediaReveal } from "../components/MediaReveal";
+import { Picture } from "../components/Picture";
 import { Reveal } from "../components/Reveal";
 import { SmartImage } from "../components/SmartImage";
 import { useLocalePath } from "../hooks/useLocalePath";
@@ -33,15 +34,14 @@ export default function HomePage() {
       <Seo title={t("home.heroTitle")} description={t("home.tagline")} />
       <section className="hero-home">
         <div className="hero-home-frame">
-          <img
+          <Picture
             ref={mediaRef}
             src={HERO_IMAGE}
+            widths={[900]}
             alt=""
             width={900}
             height={600}
-            fetchPriority="high"
-            loading="eager"
-            decoding="async"
+            priority
             className="hero-home-media hero-home-media--ken"
             style={{ objectPosition: "center 28%" }}
           />
@@ -52,13 +52,15 @@ export default function HomePage() {
 
         <div className="hero-home-inner">
           <div className="hero-home-copy">
-            <img
+            <Picture
               className="hero-logo hero-logo--pl animate-rise"
               src="/brand/logo-pl-light.png"
+              widths={[320, 640]}
+              sizes="(min-width: 640px) 20rem, 72vw"
               alt={t("brand")}
-              width={560}
-              height={560}
-              decoding="async"
+              width={1254}
+              height={1254}
+              priority
             />
             <h1 className="hero-title animate-rise-delay">
               {t("home.heroTitle")}

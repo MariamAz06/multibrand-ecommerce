@@ -1,6 +1,9 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { DEFAULT_LOCALE, parseLocale } from '../common/locale.js';
-import { QueryProductsDto, SearchProductsDto } from './dto/query-products.dto.js';
+import {
+  QueryProductsDto,
+  SearchProductsDto,
+} from './dto/query-products.dto.js';
 import { ProductsService } from './products.service.js';
 
 @Controller('products')
@@ -12,6 +15,11 @@ export class ProductsController {
     return this.productsService.findMany(query);
   }
 
+  @Get('facets')
+  facets(@Query() query: QueryProductsDto) {
+    return this.productsService.facets(query);
+  }
+
   @Get('search')
   search(@Query() query: SearchProductsDto) {
     return this.productsService.search(query);
@@ -21,7 +29,10 @@ export class ProductsController {
   @Get('by-ids')
   findByIds(@Query('ids') ids?: string, @Query('lang') lang?: string) {
     return this.productsService.findByIds(
-      (ids ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+      (ids ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
       parseLocale(lang),
     );
   }
@@ -37,10 +48,7 @@ export class ProductsController {
   }
 
   @Get(':slug')
-  findBySlug(
-    @Param('slug') slug: string,
-    @Query('lang') lang?: string,
-  ) {
+  findBySlug(@Param('slug') slug: string, @Query('lang') lang?: string) {
     const locale =
       lang === 'en' || lang === 'ar' || lang === 'fr' ? lang : DEFAULT_LOCALE;
     return this.productsService.findBySlug(slug, locale);

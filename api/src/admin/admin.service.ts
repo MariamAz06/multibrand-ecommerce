@@ -1,11 +1,14 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Types, type Model } from 'mongoose';
 import { Brand, type BrandDocument } from '../brands/schemas/brand.schema.js';
+import { Cart, type CartDocument } from '../cart/schemas/cart.schema.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { LoyaltyService } from '../loyalty/loyalty.service.js';
 import {
@@ -21,6 +24,7 @@ import { ReviewsService } from '../reviews/reviews.service.js';
 import { StockAlertsService } from '../stock-alerts/stock-alerts.service.js';
 import { User, type UserDocument } from '../users/schemas/user.schema.js';
 import type {
+  AdjustVariantStockDto,
   CreateBrandDto,
   CreateCouponDto,
   CreateProductAdminDto,
@@ -29,6 +33,7 @@ import type {
   UpdateOrderStatusDto,
   UpdateProductAdminDto,
   UpdateUserAdminDto,
+  VariantDto,
 } from './dto/admin.dto.js';
 
 function slugify(input: string): string {
@@ -40,8 +45,42 @@ function slugify(input: string): string {
     .replace(/^-|-$/g, '');
 }
 
+function isDuplicateKey(err: unknown): boolean {
+  return (err as { code?: number } | null)?.code === 11000;
+}
+
+function assertObjectId(id: string, code: string) {
+  if (!Types.ObjectId.isValid(id)) {
+    throw new NotFoundException({ code });
+  }
+}
+
+function assertPricing(prix: number, prixPromo?: number | null) {
+  if (prixPromo != null && prixPromo >= prix) {
+    throw new BadRequestException({
+      code: 'INVALID_PROMO',
+      message: 'Le prix promo doit être inférieur au prix',
+    });
+  }
+}
+
+function assertUniqueSkus(variantes: VariantDto[]) {
+  const seen = new Set<string>();
+  for (const v of variantes) {
+    if (seen.has(v.sku)) {
+      throw new BadRequestException({
+        code: 'DUPLICATE_SKU',
+        message: `SKU en double : ${v.sku}`,
+      });
+    }
+    seen.add(v.sku);
+  }
+}
+
 @Injectable()
 export class AdminService {
+  private readonly logger = new Logger(AdminService.name);
+
   constructor(
     @InjectModel(Product.name)
     private readonly productModel: Model<ProductDocument>,
@@ -49,6 +88,7 @@ export class AdminService {
     private readonly brandModel: Model<BrandDocument>,
     @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
     @InjectModel(Order.name) private readonly orderModel: Model<OrderDocument>,
+    @InjectModel(Cart.name) private readonly cartModel: Model<CartDocument>,
     private readonly ordersService: OrdersService,
     private readonly couponsService: CouponsService,
     private readonly stockAlerts: StockAlertsService,
@@ -90,21 +130,25 @@ export class AdminService {
 
   /* ------------------------------ Products ----------------------------- */
 
+  private toAdminProduct<T extends { _id: unknown; brandId: unknown }>(p: T) {
+    const { _id, brandId, ...rest } = p;
+    return { ...rest, _id: String(_id), brandId: String(brandId) };
+  }
+
   async listProducts() {
     const items = await this.productModel
       .find()
       .sort({ updatedAt: -1 })
-      .limit(200)
+      .limit(1000)
       .lean()
       .exec();
-    return items.map(({ _id, brandId, ...rest }) => ({
-      ...rest,
-      _id: String(_id),
-      brandId: String(brandId),
-    }));
+    return items.map((p) => this.toAdminProduct(p));
   }
 
   async createProduct(dto: CreateProductAdminDto) {
+    assertPricing(dto.prix, dto.prixPromo);
+    assertUniqueSkus(dto.variantes);
+
     const brand = await this.brandModel.findById(dto.brandId).lean().exec();
     if (!brand) {
       throw new BadRequestException({
@@ -113,38 +157,48 @@ export class AdminService {
       });
     }
 
-    const exists = await this.productModel.exists({
-      slug: dto.slug.toLowerCase(),
-    });
-    if (exists) {
-      throw new BadRequestException({
+    if (await this.productModel.exists({ slug: dto.slug })) {
+      throw new ConflictException({
         code: 'SLUG_TAKEN',
         message: 'Slug déjà utilisé',
       });
     }
 
-    const product = await this.productModel.create({
-      titre: dto.titre,
-      slug: dto.slug.toLowerCase().trim(),
-      description: dto.description,
-      brandId: new Types.ObjectId(dto.brandId),
-      brandSlug: brand.slug,
-      brandNom: brand.nom,
-      genre: dto.genre,
-      type: dto.type,
-      prix: dto.prix,
-      prixPromo: dto.prixPromo,
-      images: dto.images,
-      variantes: dto.variantes,
-      tags: [],
-      popularite: 0,
-      actif: dto.actif ?? true,
-    });
-
-    return { _id: String(product._id), slug: product.slug };
+    try {
+      const product = await this.productModel.create({
+        titre: dto.titre,
+        slug: dto.slug,
+        description: dto.description,
+        brandId: new Types.ObjectId(dto.brandId),
+        brandSlug: brand.slug,
+        brandNom: brand.nom,
+        brandActif: brand.actif !== false,
+        genre: dto.genre,
+        type: dto.type,
+        sousCategorie: dto.sousCategorie || undefined,
+        trancheAge: dto.trancheAge,
+        prix: dto.prix,
+        prixPromo: dto.prixPromo,
+        images: dto.images,
+        variantes: dto.variantes,
+        tags: dto.tags ?? [],
+        popularite: 0,
+        actif: dto.actif ?? true,
+      });
+      return this.toAdminProduct(product.toObject());
+    } catch (err) {
+      if (isDuplicateKey(err)) {
+        throw new ConflictException({
+          code: 'SLUG_TAKEN',
+          message: 'Slug déjà utilisé',
+        });
+      }
+      throw err;
+    }
   }
 
   async updateProduct(id: string, dto: UpdateProductAdminDto) {
+    assertObjectId(id, 'PRODUCT_NOT_FOUND');
     const product = await this.productModel.findById(id).exec();
     if (!product) {
       throw new NotFoundException({ code: 'PRODUCT_NOT_FOUND' });
@@ -153,35 +207,212 @@ export class AdminService {
     const previousStock = new Map(
       product.variantes.map((v) => [v.sku, v.stock] as const),
     );
+    const wasActive = product.actif;
 
+    // Prix : cohérence vérifiée sur les valeurs finales
+    const nextPrix = dto.prix ?? product.prix;
+    const nextPromo =
+      dto.prixPromo === undefined ? product.prixPromo : dto.prixPromo;
+    assertPricing(nextPrix, nextPromo);
+    if (dto.variantes) assertUniqueSkus(dto.variantes);
+
+    if (dto.slug && dto.slug !== product.slug) {
+      if (await this.productModel.exists({ slug: dto.slug, _id: { $ne: product._id } })) {
+        throw new ConflictException({
+          code: 'SLUG_TAKEN',
+          message: 'Slug déjà utilisé',
+        });
+      }
+      product.slug = dto.slug;
+    }
+    if (dto.brandId && dto.brandId !== String(product.brandId)) {
+      const brand = await this.brandModel.findById(dto.brandId).lean().exec();
+      if (!brand) {
+        throw new BadRequestException({
+          code: 'BRAND_NOT_FOUND',
+          message: 'Marque introuvable',
+        });
+      }
+      product.brandId = brand._id;
+      product.brandSlug = brand.slug;
+      product.brandNom = brand.nom;
+      product.brandActif = brand.actif !== false;
+    }
     if (dto.titre) product.titre = dto.titre;
     if (dto.description) product.description = dto.description;
+    if (dto.genre) product.genre = dto.genre;
+    if (dto.type) product.type = dto.type;
+    if (dto.sousCategorie !== undefined) {
+      product.sousCategorie = dto.sousCategorie || undefined;
+    }
+    if (dto.trancheAge !== undefined) {
+      product.trancheAge = dto.trancheAge ?? undefined;
+    }
+    if (dto.tags) product.tags = dto.tags;
     if (dto.prix !== undefined) product.prix = dto.prix;
     if (dto.prixPromo !== undefined) {
-      product.prixPromo =
-        dto.prixPromo === null ? undefined : dto.prixPromo;
+      product.prixPromo = dto.prixPromo === null ? undefined : dto.prixPromo;
     }
     if (dto.images) product.images = dto.images;
-    if (dto.variantes) product.variantes = dto.variantes;
     if (dto.actif !== undefined) product.actif = dto.actif;
 
-    await product.save();
-
-    // Alertes « de retour en stock » pour les variantes qui repassent > 0
-    const restocked = product.variantes
-      .filter((v) => v.stock > 0 && (previousStock.get(v.sku) ?? 0) <= 0)
-      .map((v) => v.sku);
-    if (restocked.length > 0 && product.actif) {
-      void this.stockAlerts.notifyRestocked(product._id, restocked);
+    try {
+      // `variantes` n'est pas modifié ici : `save()` n'écrit que les champs touchés.
+      await product.save();
+    } catch (err) {
+      if (isDuplicateKey(err)) {
+        throw new ConflictException({
+          code: 'SLUG_TAKEN',
+          message: 'Slug déjà utilisé',
+        });
+      }
+      throw err;
     }
 
-    return { _id: String(product._id), slug: product.slug, actif: product.actif };
+    if (dto.variantes) {
+      await this.replaceVariants(product._id, dto.variantes, previousStock);
+    }
+
+    const fresh = await this.productModel.findById(product._id).lean().exec();
+    if (!fresh) throw new NotFoundException({ code: 'PRODUCT_NOT_FOUND' });
+
+    // Alertes « de retour en stock » : variantes qui repassent > 0, ou produit réactivé
+    const restocked = fresh.variantes
+      .filter(
+        (v) =>
+          v.stock > 0 && (!wasActive || (previousStock.get(v.sku) ?? 0) <= 0),
+      )
+      .map((v) => v.sku);
+    if (restocked.length > 0 && fresh.actif) {
+      void this.stockAlerts
+        .notifyRestocked(fresh._id, restocked)
+        .catch((e: Error) => this.logger.warn(e.message));
+    }
+
+    return this.toAdminProduct(fresh);
+  }
+
+  /**
+   * Remplace la liste des variantes SANS écraser les ventes concurrentes : pour un SKU dont
+   * le stock n'a pas été modifié par l'admin (même valeur qu'à la lecture), on conserve le
+   * stock courant en base ; sinon la valeur saisie fait foi.
+   */
+  private async replaceVariants(
+    productId: Types.ObjectId,
+    variantes: VariantDto[],
+    previousStock: Map<string, number>,
+  ) {
+    const literal = variantes.map((v) => ({
+      taille: v.taille,
+      couleur: v.couleur,
+      sku: v.sku,
+      stock: v.stock,
+      prev: previousStock.has(v.sku) ? previousStock.get(v.sku) : null,
+    }));
+    await this.productModel.updateOne({ _id: productId }, [
+      {
+        $set: {
+          variantes: {
+            $map: {
+              input: { $literal: literal },
+              as: 'n',
+              in: {
+                $let: {
+                  vars: {
+                    cur: {
+                      $arrayElemAt: [
+                        {
+                          $filter: {
+                            input: '$variantes',
+                            as: 'c',
+                            cond: { $eq: ['$$c.sku', '$$n.sku'] },
+                          },
+                        },
+                        0,
+                      ],
+                    },
+                  },
+                  in: {
+                    taille: '$$n.taille',
+                    couleur: '$$n.couleur',
+                    sku: '$$n.sku',
+                    stock: {
+                      $cond: [
+                        {
+                          $and: [
+                            { $ne: ['$$cur', null] },
+                            { $eq: ['$$n.stock', '$$n.prev'] },
+                          ],
+                        },
+                        '$$cur.stock',
+                        '$$n.stock',
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+          },
+          updatedAt: '$$NOW',
+        },
+      },
+    ]).exec();
+  }
+
+  /** Réapprovisionnement / correction atomique du stock d'une variante (sans réécrire le produit). */
+  async adjustVariantStock(
+    id: string,
+    sku: string,
+    dto: AdjustVariantStockDto,
+  ) {
+    assertObjectId(id, 'PRODUCT_NOT_FOUND');
+    if (dto.stock === undefined && dto.delta === undefined) {
+      throw new BadRequestException({ code: 'STOCK_REQUIRED' });
+    }
+
+    const filter: Record<string, unknown> = { _id: new Types.ObjectId(id) };
+    let update: Record<string, unknown>;
+    if (dto.stock !== undefined) {
+      filter['variantes.sku'] = sku;
+      update = { $set: { 'variantes.$.stock': dto.stock } };
+    } else {
+      const delta = dto.delta ?? 0;
+      filter.variantes = {
+        $elemMatch: { sku, ...(delta < 0 ? { stock: { $gte: -delta } } : {}) },
+      };
+      update = { $inc: { 'variantes.$.stock': delta } };
+    }
+
+    const before = await this.productModel
+      .findOneAndUpdate(filter, update, { returnDocument: 'before' })
+      .lean()
+      .exec();
+    if (!before) {
+      const exists = await this.productModel.exists({
+        _id: new Types.ObjectId(id),
+        'variantes.sku': sku,
+      });
+      if (!exists) throw new NotFoundException({ code: 'VARIANT_NOT_FOUND' });
+      throw new BadRequestException({
+        code: 'STOCK_NEGATIVE',
+        message: 'Le stock ne peut pas être négatif',
+      });
+    }
+
+    const fresh = await this.productModel.findById(id).lean().exec();
+    if (!fresh) throw new NotFoundException({ code: 'PRODUCT_NOT_FOUND' });
+    const prev = before.variantes.find((v) => v.sku === sku)?.stock ?? 0;
+    const now = fresh.variantes.find((v) => v.sku === sku)?.stock ?? 0;
+    if (prev <= 0 && now > 0 && fresh.actif) {
+      void this.stockAlerts
+        .notifyRestocked(fresh._id, [sku])
+        .catch((e: Error) => this.logger.warn(e.message));
+    }
+    return this.toAdminProduct(fresh);
   }
 
   async deleteProduct(id: string) {
-    if (!Types.ObjectId.isValid(id)) {
-      throw new NotFoundException({ code: 'PRODUCT_NOT_FOUND' });
-    }
+    assertObjectId(id, 'PRODUCT_NOT_FOUND');
     const product = await this.productModel.findByIdAndDelete(id).lean().exec();
     if (!product) {
       throw new NotFoundException({ code: 'PRODUCT_NOT_FOUND' });
@@ -191,6 +422,12 @@ export class AdminService {
       this.stockAlerts.removeForProduct(id),
       this.userModel
         .updateMany({ favoris: product._id }, { $pull: { favoris: product._id } })
+        .exec(),
+      this.cartModel
+        .updateMany(
+          { 'items.productId': product._id },
+          { $pull: { items: { productId: product._id } } },
+        )
         .exec(),
     ]);
     return { ok: true };
@@ -218,8 +455,9 @@ export class AdminService {
     const { expiresAt, ...rest } = dto;
     return this.couponsService.update(id, {
       ...rest,
+      // chaîne vide / null → retire l'expiration ; absent → inchangé
       ...(expiresAt !== undefined
-        ? { expiresAt: expiresAt ? new Date(expiresAt) : undefined }
+        ? { expiresAt: expiresAt ? new Date(expiresAt) : null }
         : {}),
     });
   }
@@ -244,29 +482,61 @@ export class AdminService {
       });
     }
     if (await this.brandModel.exists({ slug })) {
-      throw new BadRequestException({
+      throw new ConflictException({
         code: 'SLUG_TAKEN',
         message: 'Slug déjà utilisé',
       });
     }
-    const brand = await this.brandModel.create({
-      nom: dto.nom,
-      slug,
-      description: dto.description,
-      logo: dto.logo || undefined,
-      coverImage: dto.coverImage || undefined,
-      paysOrigine: dto.paysOrigine || undefined,
-      siteOfficiel: dto.siteOfficiel || undefined,
-      actif: dto.actif ?? true,
-    });
-    const { _id, ...rest } = brand.toObject();
-    return { ...rest, _id: String(_id) };
+    try {
+      const brand = await this.brandModel.create({
+        nom: dto.nom,
+        slug,
+        description: dto.description,
+        logo: dto.logo || undefined,
+        coverImage: dto.coverImage || undefined,
+        paysOrigine: dto.paysOrigine || undefined,
+        siteOfficiel: dto.siteOfficiel || undefined,
+        actif: dto.actif ?? true,
+      });
+      const { _id, ...rest } = brand.toObject();
+      return { ...rest, _id: String(_id) };
+    } catch (err) {
+      if (isDuplicateKey(err)) {
+        throw new ConflictException({
+          code: 'SLUG_TAKEN',
+          message: 'Slug déjà utilisé',
+        });
+      }
+      throw err;
+    }
   }
 
   async updateBrand(id: string, dto: UpdateBrandDto) {
+    assertObjectId(id, 'BRAND_NOT_FOUND');
     const brand = await this.brandModel.findById(id).exec();
     if (!brand) throw new NotFoundException({ code: 'BRAND_NOT_FOUND' });
 
+    let newSlug: string | undefined;
+    if (dto.slug !== undefined) {
+      newSlug = slugify(dto.slug);
+      if (newSlug.length < 2) {
+        throw new BadRequestException({
+          code: 'SLUG_INVALID',
+          message: 'Slug invalide',
+        });
+      }
+      if (newSlug !== brand.slug) {
+        if (await this.brandModel.exists({ slug: newSlug, _id: { $ne: brand._id } })) {
+          throw new ConflictException({
+            code: 'SLUG_TAKEN',
+            message: 'Slug déjà utilisé',
+          });
+        }
+        brand.slug = newSlug;
+      } else {
+        newSlug = undefined;
+      }
+    }
     if (dto.nom) brand.nom = dto.nom;
     if (dto.description) brand.description = dto.description;
     if (dto.logo !== undefined) brand.logo = dto.logo || undefined;
@@ -280,12 +550,27 @@ export class AdminService {
       brand.siteOfficiel = dto.siteOfficiel || undefined;
     }
     if (dto.actif !== undefined) brand.actif = dto.actif;
-    await brand.save();
 
-    if (dto.nom) {
-      // Dénormalisation du nom de marque sur les produits
+    try {
+      await brand.save();
+    } catch (err) {
+      if (isDuplicateKey(err)) {
+        throw new ConflictException({
+          code: 'SLUG_TAKEN',
+          message: 'Slug déjà utilisé',
+        });
+      }
+      throw err;
+    }
+
+    // Dénormalisation sur les produits (nom, slug, statut)
+    const denorm: Record<string, unknown> = {};
+    if (dto.nom) denorm.brandNom = dto.nom;
+    if (newSlug) denorm.brandSlug = newSlug;
+    if (dto.actif !== undefined) denorm.brandActif = dto.actif;
+    if (Object.keys(denorm).length > 0) {
       await this.productModel
-        .updateMany({ brandId: brand._id }, { $set: { brandNom: dto.nom } })
+        .updateMany({ brandId: brand._id }, { $set: denorm })
         .exec();
     }
     const { _id, ...rest } = brand.toObject();
@@ -293,6 +578,7 @@ export class AdminService {
   }
 
   async deleteBrand(id: string) {
+    assertObjectId(id, 'BRAND_NOT_FOUND');
     const brand = await this.brandModel.findById(id).lean().exec();
     if (!brand) throw new NotFoundException({ code: 'BRAND_NOT_FOUND' });
     const count = await this.productModel.countDocuments({ brandId: brand._id });
@@ -318,11 +604,12 @@ export class AdminService {
       );
       filter.$or = [{ email: rx }, { nom: rx }, { telephone: rx }];
     }
+    const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 100) || 100, 1), 500);
     const users = await this.userModel
       .find(filter)
       .select('-passwordHash -resetTokenHash -resetTokenExpires -fideliteHistorique')
       .sort({ createdAt: -1 })
-      .limit(Math.min(opts.limit ?? 100, 500))
+      .limit(limit)
       .lean()
       .exec();
 
@@ -360,6 +647,7 @@ export class AdminService {
   }
 
   async updateUser(id: string, dto: UpdateUserAdminDto, currentAdminId: string) {
+    assertObjectId(id, 'USER_NOT_FOUND');
     const user = await this.userModel.findById(id).exec();
     if (!user) throw new NotFoundException({ code: 'USER_NOT_FOUND' });
 

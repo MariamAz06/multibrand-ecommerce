@@ -1,11 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  fetchAdminProducts,
-  fetchAdminStock,
-  patchAdminProduct,
-} from '../../lib/api'
+import { adjustAdminVariantStock, fetchAdminStock } from '../../lib/api'
+import { adminErrorMessage } from '../../lib/apiErrors'
+
+const MAX_STOCK = 100_000
 
 /** Variantes en rupture / stock bas, abonnés « prévenez-moi », réapprovisionnement rapide. */
 export function AdminStock() {
@@ -19,20 +18,11 @@ export function AdminStock() {
     queryKey: ['admin-stock', seuil],
     queryFn: () => fetchAdminStock(seuil),
   })
-  const products = useQuery({
-    queryKey: ['admin-products'],
-    queryFn: fetchAdminProducts,
-  })
 
+  // Mise à jour atomique côté serveur : n'écrase pas les ventes survenues entre-temps sur les autres variantes
   const restockMut = useMutation({
-    mutationFn: async (input: { productId: string; sku: string; value: number }) => {
-      const product = products.data?.find((p) => p._id === input.productId)
-      if (!product) throw new Error('Product not found')
-      const variantes = product.variantes.map((v) =>
-        v.sku === input.sku ? { ...v, stock: Math.max(0, input.value) } : v,
-      )
-      return patchAdminProduct(input.productId, { variantes })
-    },
+    mutationFn: (input: { productId: string; sku: string; value: number }) =>
+      adjustAdminVariantStock(input.productId, input.sku, { stock: input.value }),
     onSuccess: (_res, input) => {
       void qc.invalidateQueries({ queryKey: ['admin-stock'] })
       void qc.invalidateQueries({ queryKey: ['admin-products'] })
@@ -44,7 +34,7 @@ export function AdminStock() {
       })
       setMsg(t('admin.productUpdated'))
     },
-    onError: (err: Error) => setMsg(err.message),
+    onError: (err: unknown) => setMsg(adminErrorMessage(err, t)),
   })
 
   const data = stock.data
@@ -100,7 +90,7 @@ export function AdminStock() {
               <thead>
                 <tr>
                   <th>{t('admin.products')}</th>
-                  <th>SKU</th>
+                  <th>{t('admin.sku')}</th>
                   <th>{t('admin.stock')}</th>
                   <th>{t('adminPlus.stockWaiting')}</th>
                   <th>
@@ -112,6 +102,12 @@ export function AdminStock() {
                 {data.items.map((item) => {
                   const key = `${item.productId}:${item.sku}`
                   const value = edits[key] ?? ''
+                  const parsed = Number(value)
+                  const valid =
+                    value !== '' &&
+                    Number.isInteger(parsed) &&
+                    parsed >= 0 &&
+                    parsed <= MAX_STOCK
                   return (
                     <tr key={key}>
                       <td>
@@ -141,6 +137,8 @@ export function AdminStock() {
                           <input
                             type="number"
                             min={0}
+                            max={MAX_STOCK}
+                            step={1}
                             className="admin-stock-input"
                             aria-label={t('adminPlus.restock')}
                             placeholder={t('adminPlus.restock')}
@@ -152,12 +150,12 @@ export function AdminStock() {
                           <button
                             type="button"
                             className="btn-outline admin-detail-btn"
-                            disabled={value === '' || restockMut.isPending}
+                            disabled={!valid || restockMut.isPending}
                             onClick={() =>
                               restockMut.mutate({
                                 productId: item.productId,
                                 sku: item.sku,
-                                value: Number(value),
+                                value: parsed,
                               })
                             }
                           >

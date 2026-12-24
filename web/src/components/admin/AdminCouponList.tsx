@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { deleteAdminCoupon, updateAdminCoupon } from '../../lib/api'
+import { adminErrorMessage } from '../../lib/apiErrors'
 import { formatPrice, resolveLocale } from '../../lib/format'
 import type { AdminCoupon } from '../../types'
 
@@ -40,7 +41,7 @@ export function AdminCouponList({ coupons }: { coupons: AdminCoupon[] }) {
       setEditId(null)
       refresh()
     },
-    onError: (err: Error) => setMsg(err.message),
+    onError: (err: unknown) => setMsg(adminErrorMessage(err, t)),
   })
   const deleteMut = useMutation({
     mutationFn: (id: string) => deleteAdminCoupon(id),
@@ -48,7 +49,7 @@ export function AdminCouponList({ coupons }: { coupons: AdminCoupon[] }) {
       setMsg(t('adminPlus.couponDeleted'))
       refresh()
     },
-    onError: (err: Error) => setMsg(err.message),
+    onError: (err: unknown) => setMsg(adminErrorMessage(err, t)),
   })
 
   const startEdit = (c: AdminCoupon) => {
@@ -59,15 +60,32 @@ export function AdminCouponList({ coupons }: { coupons: AdminCoupon[] }) {
 
   const save = (c: AdminCoupon) => {
     if (!draft) return
+    const valeur = Number(draft.valeur)
+    const minSousTotal = Number(draft.minSousTotal || 0)
+    const maxUses = Number(draft.maxUses || 0)
+    const valid =
+      Number.isInteger(valeur) &&
+      valeur >= 1 &&
+      (c.type !== 'percent' || valeur <= 100) &&
+      Number.isInteger(minSousTotal) &&
+      minSousTotal >= 0 &&
+      Number.isInteger(maxUses) &&
+      maxUses >= 0
+    if (!valid) {
+      setMsg(t('adminPlus.couponInvalid'))
+      return
+    }
+    setMsg(null)
     updateMut.mutate({
       id: c._id,
       body: {
-        valeur: Number(draft.valeur) || 0,
-        minSousTotal: Number(draft.minSousTotal) || 0,
-        maxUses: Number(draft.maxUses) || 0,
+        valeur,
+        minSousTotal,
+        maxUses,
+        // chaîne vide = retirer la date d'expiration (sinon impossible de la supprimer)
         expiresAt: draft.expiresAt
           ? new Date(`${draft.expiresAt}T23:59:59`).toISOString()
-          : undefined,
+          : '',
       },
     })
   }
@@ -111,7 +129,9 @@ export function AdminCouponList({ coupons }: { coupons: AdminCoupon[] }) {
                       <span>{t('admin.couponValue')}</span>
                       <input
                         type="number"
-                        min={0}
+                        min={1}
+                        max={c.type === 'percent' ? 100 : undefined}
+                        step={1}
                         value={draft.valeur}
                         onChange={(e) => setDraft({ ...draft, valeur: e.target.value })}
                       />

@@ -16,6 +16,37 @@ export interface UpsertReviewInput {
   commentaire: string;
 }
 
+export const REVIEW_SORTS = ['recent', 'top'] as const;
+export type ReviewSort = (typeof REVIEW_SORTS)[number];
+
+/**
+ * Pagination par curseur. « top » trie par note puis par _id : le curseur
+ * encode les deux (`note_id`) pour rester stable entre les pages.
+ */
+export function reviewCursorFilter(
+  sort: ReviewSort,
+  cursor?: string,
+): Record<string, unknown> | null {
+  if (!cursor) return null;
+  if (sort === 'recent') {
+    return Types.ObjectId.isValid(cursor)
+      ? { _id: { $lt: new Types.ObjectId(cursor) } }
+      : null;
+  }
+  const [noteRaw, id] = cursor.split('_');
+  const note = Number(noteRaw);
+  if (!Number.isInteger(note) || !id || !Types.ObjectId.isValid(id)) return null;
+  const _id = new Types.ObjectId(id);
+  return { $or: [{ note: { $lt: note } }, { note, _id: { $lt: _id } }] };
+}
+
+export function reviewNextCursor(
+  sort: ReviewSort,
+  last: { _id: unknown; note: number },
+): string {
+  return sort === 'top' ? `${last.note}_${String(last._id)}` : String(last._id);
+}
+
 @Injectable()
 export class ReviewsService {
   constructor(
@@ -35,20 +66,23 @@ export class ReviewsService {
     return product;
   }
 
-  async list(slug: string, cursor?: string, limit = 10) {
+  async list(
+    slug: string,
+    cursor?: string,
+    limit = 10,
+    sort: ReviewSort = 'recent',
+  ) {
     const product = await this.findProduct(slug);
     const filter: Record<string, unknown> = {
       productId: product._id,
       visible: true,
+      ...reviewCursorFilter(sort, cursor),
     };
-    if (cursor && Types.ObjectId.isValid(cursor)) {
-      filter._id = { $lt: new Types.ObjectId(cursor) };
-    }
 
     const [items, summary] = await Promise.all([
       this.reviewModel
         .find(filter)
-        .sort({ _id: -1 })
+        .sort(sort === 'top' ? { note: -1, _id: -1 } : { _id: -1 })
         .limit(limit + 1)
         .lean()
         .exec(),
@@ -68,29 +102,38 @@ export class ReviewsService {
         verifie: r.verifie,
         createdAt: (r as { createdAt?: Date }).createdAt,
       })),
-      nextCursor: hasMore ? String(page[page.length - 1]._id) : null,
+      nextCursor: hasMore ? reviewNextCursor(sort, page[page.length - 1]) : null,
       hasMore,
     };
   }
 
   async summary(productId: Types.ObjectId) {
     const agg = await this.reviewModel
-      .aggregate<{ _id: number; n: number }>([
+      .aggregate<{ _id: number; n: number; v: number }>([
         { $match: { productId, visible: true } },
-        { $group: { _id: '$note', n: { $sum: 1 } } },
+        {
+          $group: {
+            _id: '$note',
+            n: { $sum: 1 },
+            v: { $sum: { $cond: ['$verifie', 1, 0] } },
+          },
+        },
       ])
       .exec();
     const distribution: Record<string, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
     let total = 0;
     let sum = 0;
+    let verifies = 0;
     for (const row of agg) {
       distribution[String(row._id)] = row.n;
       total += row.n;
       sum += row._id * row.n;
+      verifies += row.v;
     }
     return {
       moyenne: total > 0 ? Math.round((sum / total) * 10) / 10 : 0,
       total,
+      verifies,
       distribution,
     };
   }
@@ -102,7 +145,7 @@ export class ReviewsService {
       .findOne({ productId: product._id, userId: new Types.ObjectId(userId) })
       .lean()
       .exec();
-    const verifie = await this.hasDelivered(userId, slug);
+    const verifie = await this.hasDelivered(userId, slug, product._id);
     return {
       review: review
         ? {
@@ -119,7 +162,11 @@ export class ReviewsService {
 
   async upsert(slug: string, user: UserDocument, input: UpsertReviewInput) {
     const product = await this.findProduct(slug);
-    const verifie = await this.hasDelivered(String(user._id), slug);
+    const verifie = await this.hasDelivered(
+      String(user._id),
+      slug,
+      product._id,
+    );
     const auteur = this.displayName(user.nom);
     const titre = input.titre?.trim();
 
@@ -182,8 +229,11 @@ export class ReviewsService {
   }
 
   async adminSetVisible(id: string, visible: boolean) {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new NotFoundException({ code: 'REVIEW_NOT_FOUND' });
+    }
     const review = await this.reviewModel
-      .findByIdAndUpdate(id, { $set: { visible } }, { new: true })
+      .findByIdAndUpdate(id, { $set: { visible } }, { returnDocument: 'after' })
       .lean()
       .exec();
     if (!review) throw new NotFoundException({ code: 'REVIEW_NOT_FOUND' });
@@ -192,6 +242,9 @@ export class ReviewsService {
   }
 
   async adminRemove(id: string) {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new NotFoundException({ code: 'REVIEW_NOT_FOUND' });
+    }
     const review = await this.reviewModel.findByIdAndDelete(id).lean().exec();
     if (!review) throw new NotFoundException({ code: 'REVIEW_NOT_FOUND' });
     await this.refreshProductRating(review.productId);
@@ -216,11 +269,19 @@ export class ReviewsService {
       .exec();
   }
 
-  private async hasDelivered(userId: string, slug: string) {
+  /** Achat vérifié : par id produit (robuste à un changement de slug), ou par slug pour les anciennes commandes. */
+  private async hasDelivered(
+    userId: string,
+    slug: string,
+    productId?: Types.ObjectId,
+  ) {
     const exists = await this.orderModel.exists({
       userId: new Types.ObjectId(userId),
-      'items.slug': slug,
       statut: 'livree',
+      $or: [
+        { 'items.slug': slug },
+        ...(productId ? [{ 'items.productId': productId }] : []),
+      ],
     });
     return Boolean(exists);
   }

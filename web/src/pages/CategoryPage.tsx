@@ -1,36 +1,54 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useParams, useSearchParams } from "react-router-dom";
-import { EmptyState } from "../components/EmptyState";
+import {
+  useLocation,
+  useNavigationType,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
+import { ActiveFilters } from "../components/catalog/ActiveFilters";
+import { CatalogEmpty } from "../components/catalog/CatalogEmpty";
+import { FiltersDrawer } from "../components/catalog/FiltersDrawer";
 import { Icon } from "../components/Icon";
 import { MediaReveal } from "../components/MediaReveal";
 import { ProductCard } from "../components/ProductCard";
-import {
-  ProductFiltersBar,
-  type FilterState,
-} from "../components/ProductFilters";
 import { Reveal } from "../components/Reveal";
+import { Seo } from "../components/Seo";
 import { SmartImage } from "../components/SmartImage";
 import { TypeNav } from "../components/TypeNav";
-import { Seo } from "../components/Seo";
-import { ProductCardSkeleton } from "../components/ui";
-import { useBrands, useProducts } from "../hooks/useProducts";
+import { Button, ProductCardSkeleton, Skeleton } from "../components/ui";
+import { useCatalogFacets, useProducts } from "../hooks/useProducts";
+import {
+  PRODUCT_SORTS,
+  activeFilterCount,
+  buildFallbackFacets,
+  catalogSearch,
+  clearCatalogFilters,
+  filterTokens,
+  parseCatalogSearch,
+  removeToken,
+  toProductFilters,
+  toggleListValue,
+  type CatalogFilters,
+  type FilterToken,
+} from "../lib/catalogFilters";
+import { BRAND } from "../lib/brand";
+import { filterTokenLabel, subcategoryLabel } from "../lib/catalogLabels";
+import { progressStyle } from "../lib/motion";
+import { recallEntry, rememberEntry } from "../lib/scrollMemory";
 import {
   GENRES,
   PRODUCT_TYPES,
   type Genre,
   type ProductSort,
   type ProductType,
-  type TrancheAge,
 } from "../types";
 import NotFoundPage from "./NotFoundPage";
 
-const defaultFilters: FilterState = {
-  tri: "nouveautes",
-  promotion: false,
-  disponible: false,
-  marque: undefined,
-};
+/** Au-delà, on passe au bouton « Voir plus » pour laisser le pied de page atteignable */
+const AUTO_LOAD_PAGES = 3;
+const SKELETON_CARDS = 8;
+const NEXT_PAGE_SKELETONS = 4;
 
 const masthead: Record<Genre, string> = {
   femme:
@@ -47,77 +65,41 @@ const mastheadPos: Record<Genre, string> = {
   enfant: "pos-enfant",
 };
 
-const SORTS: ProductSort[] = [
-  "nouveautes",
-  "prix_asc",
-  "prix_desc",
-  "popularite",
-];
-const AGES: TrancheAge[] = ["0-2", "3-6", "7-12"];
-
-function filtersFromSearch(params: URLSearchParams): FilterState {
-  const triRaw = params.get("tri");
-  const tri = SORTS.includes(triRaw as ProductSort)
-    ? (triRaw as ProductSort)
-    : defaultFilters.tri;
-  const ageRaw = params.get("age");
-  return {
-    tri,
-    promotion: params.get("promo") === "1",
-    disponible: params.get("stock") === "1",
-    marque: params.get("marque") || undefined,
-    trancheAge: AGES.includes(ageRaw as TrancheAge)
-      ? (ageRaw as TrancheAge)
-      : undefined,
-  };
-}
-
-function filtersToSearch(f: FilterState): URLSearchParams {
-  const next = new URLSearchParams();
-  if (f.tri !== "nouveautes") next.set("tri", f.tri);
-  if (f.promotion) next.set("promo", "1");
-  if (f.disponible) next.set("stock", "1");
-  if (f.marque) next.set("marque", f.marque);
-  if (f.trancheAge) next.set("age", f.trancheAge);
-  return next;
-}
+const SORT_LABELS: Record<ProductSort, string> = {
+  nouveautes: "filters.newest",
+  popularite: "filters.popularity",
+  prix_asc: "filters.priceAsc",
+  prix_desc: "filters.priceDesc",
+};
 
 export default function CategoryPage() {
-  const { t } = useTranslation();
   const { genre, type } = useParams<{ genre: string; type: string }>();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [filters, setFilters] = useState<FilterState>(() =>
-    filtersFromSearch(searchParams),
-  );
-  const loadMoreRef = useRef<HTMLDivElement>(null);
-
   const validGenre = GENRES.includes(genre as Genre);
   const validType = PRODUCT_TYPES.includes(type as ProductType);
 
-  const [syncedParams, setSyncedParams] = useState(searchParams);
-  if (searchParams !== syncedParams) {
-    setSyncedParams(searchParams);
-    setFilters(filtersFromSearch(searchParams));
+  if (!validGenre || !validType) {
+    return <NotFoundPage />;
   }
+  return <Catalog genre={genre as Genre} type={type as ProductType} />;
+}
 
-  const onFiltersChange = useCallback(
-    (next: FilterState) => {
-      setFilters(next);
-      setSearchParams(filtersToSearch(next), { replace: true });
-    },
-    [setSearchParams],
+function Catalog({ genre, type }: { genre: Genre; type: ProductType }) {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const resultsTopRef = useRef<HTMLDivElement>(null);
+  const filtersButtonRef = useRef<HTMLButtonElement>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+
+  const allowAge = genre === "enfant";
+  const filters = useMemo(
+    () => parseCatalogSearch(searchParams, { allowAge }),
+    [searchParams, allowAge],
   );
-
-  const queryFilters = useMemo(
-    () => ({
-      genre: genre as Genre,
-      type: type as ProductType,
-      tri: filters.tri,
-      promotion: filters.promotion || undefined,
-      disponible: filters.disponible || undefined,
-      trancheAge: filters.trancheAge,
-      marque: filters.marque,
-    }),
+  const apiFilters = useMemo(
+    () => ({ genre, type, ...toProductFilters(filters) }),
     [genre, type, filters],
   );
 
@@ -125,24 +107,98 @@ export default function CategoryPage() {
     data,
     isPending,
     isError,
-    error,
+    refetch,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
-  } = useProducts(queryFilters);
-
-  const { data: brands = [] } = useBrands();
+  } = useProducts(apiFilters);
+  const facets = useCatalogFacets(apiFilters);
 
   const products = useMemo(
     () => data?.pages.flatMap((page) => page.items) ?? [],
     [data],
   );
+  const pageCount = data?.pages.length ?? 0;
+  const hasFacetFailure = facets.isError || facets.errorUpdateCount > 0;
+  const resolvedFacets = useMemo(
+    () =>
+      facets.data ??
+      (hasFacetFailure && products.length
+        ? buildFallbackFacets(products)
+        : undefined),
+    [facets.data, hasFacetFailure, products],
+  );
+  const total =
+    facets.data?.total ??
+    (hasNextPage && !hasFacetFailure ? undefined : products.length);
+  const subcategories = resolvedFacets?.sousCategories ?? [];
 
-  const { data: recommendationData } = useProducts(
-    { genre: genre as Genre, tri: "nouveautes" },
-    validGenre && products.length === 1,
+  const tokens = useMemo(() => filterTokens(filters), [filters]);
+  const activeCount = activeFilterCount(filters);
+  const brandNames = useMemo(
+    () => new Map(resolvedFacets?.marques.map((b) => [b.value, b.label]) ?? []),
+    [resolvedFacets],
+  );
+  const tokenLabel = useCallback(
+    (token: FilterToken) =>
+      filterTokenLabel(t, token, (slug) => brandNames.get(slug)),
+    [t, brandNames],
   );
 
+  // Chaque changement crée une entrée d'historique : « précédent » annule le dernier filtre
+  const applyFilters = useCallback(
+    (next: CatalogFilters) => {
+      setSearchParams(catalogSearch(next, searchParams));
+      const top = resultsTopRef.current;
+      if (top && top.getBoundingClientRect().top < 0) {
+        top.scrollIntoView({ block: "start" });
+      }
+    },
+    [searchParams, setSearchParams],
+  );
+  const focusFiltersButton = useCallback(
+    () => filtersButtonRef.current?.focus(),
+    [],
+  );
+
+  // Retour arrière : recharger autant de pages qu'avant pour retrouver la position
+  const restorePages = useMemo(
+    () =>
+      navigationType === "POP" ? (recallEntry(location.key)?.pages ?? 0) : 0,
+    [location.key, navigationType],
+  );
+  useEffect(() => {
+    if (pageCount > 0) rememberEntry(location.key, { pages: pageCount });
+  }, [location.key, pageCount]);
+  useEffect(() => {
+    if (
+      pageCount > 0 &&
+      pageCount < restorePages &&
+      hasNextPage &&
+      !isFetchingNextPage
+    ) {
+      void fetchNextPage();
+    }
+  }, [pageCount, restorePages, hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  const autoLoad = Boolean(hasNextPage) && pageCount < AUTO_LOAD_PAGES;
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !autoLoad || isFetchingNextPage) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) void fetchNextPage();
+      },
+      { rootMargin: "600px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [autoLoad, isFetchingNextPage, fetchNextPage, pageCount]);
+
+  const { data: recommendationData } = useProducts(
+    { genre, tri: "nouveautes" },
+    products.length === 1,
+  );
   const recommendations = useMemo(() => {
     if (products.length !== 1) return [];
     const single = products[0];
@@ -155,70 +211,31 @@ export default function CategoryPage() {
       .slice(0, 4);
   }, [products, recommendationData]);
 
-  const brandGroups = useMemo(() => {
-    const groups = new Map<
-      string,
-      { name: string; slug: string; products: typeof products }
-    >();
-
-    for (const product of products) {
-      const current = groups.get(product.brandSlug);
-      if (current) {
-        current.products.push(product);
-      } else {
-        groups.set(product.brandSlug, {
-          name: product.marque,
-          slug: product.brandSlug,
-          products: [product],
-        });
-      }
-    }
-
-    return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [products]);
-
-  useEffect(() => {
-    const el = loadMoreRef.current;
-    if (!el || !hasNextPage || isFetchingNextPage) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) void fetchNextPage();
-      },
-      { rootMargin: "240px" },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage, products.length]);
-
-  if (!validGenre || !validType) {
-    return <NotFoundPage />;
-  }
-
-  const g = genre as Genre;
-
   const categoryTitle = `${t(`genres.${genre}`)} — ${t(`types.${type}`)}`;
+  const progress =
+    total && total > 0 ? Math.min(100, (products.length / total) * 100) : 0;
 
   return (
     <>
       <Seo
         title={categoryTitle}
         description={categoryTitle}
-        image={masthead[g]}
+        image={masthead[genre]}
       />
       <header className="category-masthead">
         <MediaReveal className="category-masthead-reveal">
           <SmartImage
-            src={masthead[g]}
+            src={masthead[genre]}
             alt=""
-            className={`category-masthead-media ${mastheadPos[g]}`}
+            className={`category-masthead-media ${mastheadPos[genre]}`}
             width={1800}
             height={900}
             aspectRatio="21 / 9"
             priority
             objectPosition={
-              g === "femme"
+              genre === "femme"
                 ? "center 40%"
-                : g === "homme"
+                : genre === "homme"
                   ? "center 35%"
                   : "center 45%"
             }
@@ -226,7 +243,7 @@ export default function CategoryPage() {
         </MediaReveal>
         <div className="category-masthead-shade" aria-hidden="true" />
         <Reveal className="category-masthead-inner" variant="fade" delay={0.12}>
-          <p className="eyebrow">{t(`genres.${genre}`)} · ss27</p>
+          <p className="eyebrow">{t(`genres.${genre}`)} · {BRAND.season}</p>
           <h1 className="type-display mt-3 text-[#f4f6f8]">
             {t(`types.${type}`)}
           </h1>
@@ -238,81 +255,204 @@ export default function CategoryPage() {
 
       <section className="page-shell !pt-8 animate-fade">
         <Reveal variant="fade">
-          <TypeNav genre={g} />
+          <TypeNav genre={genre} />
         </Reveal>
 
-        <div className="filters-sticky">
-          <p className="category-results" role="status" aria-live="polite">
-            {isPending ? (
-              t("category.loading")
-            ) : (
-              <>
-                <strong>
-                  {t("category.results", { count: products.length })}
-                </strong>
-                {hasNextPage ? " +" : ""}
-              </>
-            )}
-          </p>
-          <ProductFiltersBar
-            value={filters}
-            brands={brands}
-            showAgeFilter={genre === "enfant"}
-            onChange={onFiltersChange}
+        {subcategories.length > 1 ? (
+          <div
+            className="catalog-subcats"
+            role="group"
+            aria-label={t("filters.category")}
+          >
+            <button
+              type="button"
+              className={`catalog-subcat-pill${filters.sous.length === 0 ? " is-active" : ""}`}
+              aria-pressed={filters.sous.length === 0}
+              onClick={() =>
+                filters.sous.length > 0 &&
+                applyFilters({ ...filters, sous: [] })
+              }
+            >
+              {t("filters.allCategories")}
+            </button>
+            {subcategories.map((sub) => {
+              const checked = filters.sous.includes(sub.value);
+              return (
+                <button
+                  key={sub.value}
+                  type="button"
+                  className={`catalog-subcat-pill${checked ? " is-active" : ""}`}
+                  aria-pressed={checked}
+                  onClick={() =>
+                    applyFilters(toggleListValue(filters, "sous", sub.value))
+                  }
+                >
+                  {subcategoryLabel(t, sub.value)}
+                  <span
+                    className="catalog-subcat-pill__count"
+                    aria-hidden="true"
+                  >
+                    {sub.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        <div ref={resultsTopRef} className="catalog-anchor" />
+        <div className="catalog-toolbar">
+          <div className="catalog-toolbar__row">
+            <div className="catalog-count" role="status" aria-live="polite">
+              {isPending || total === undefined ? (
+                <>
+                  <span className="sr-only">{t("category.loading")}</span>
+                  <Skeleton variant="text" width="6rem" height={14} />
+                </>
+              ) : (
+                <strong>{t("category.results", { count: total })}</strong>
+              )}
+            </div>
+            <div className="catalog-toolbar__actions">
+              <button
+                ref={filtersButtonRef}
+                type="button"
+                className={`catalog-filter-btn${activeCount > 0 ? " has-active" : ""}`}
+                aria-haspopup="dialog"
+                aria-expanded={drawerOpen}
+                onClick={() => setDrawerOpen(true)}
+              >
+                <Icon name="filter" size={16} />
+                {t("filters.title")}
+                {activeCount > 0 ? (
+                  <>
+                    <span
+                      className="catalog-filter-btn__badge"
+                      aria-hidden="true"
+                    >
+                      {activeCount}
+                    </span>
+                    <span className="sr-only">
+                      {`, ${t("filters.activeCount", { count: activeCount })}`}
+                    </span>
+                  </>
+                ) : null}
+              </button>
+              <label className="catalog-sort">
+                <span className="catalog-sort__label">{t("filters.sort")}</span>
+                <select
+                  className="catalog-sort__select"
+                  value={filters.tri}
+                  onChange={(e) =>
+                    applyFilters({
+                      ...filters,
+                      tri: e.target.value as ProductSort,
+                    })
+                  }
+                >
+                  {PRODUCT_SORTS.map((sort) => (
+                    <option key={sort} value={sort}>
+                      {t(SORT_LABELS[sort])}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
+          <ActiveFilters
+            tokens={tokens}
+            label={tokenLabel}
+            onRemove={(token) => applyFilters(removeToken(filters, token))}
+            onClear={() => applyFilters(clearCatalogFilters(filters))}
+            fallbackFocus={focusFiltersButton}
           />
         </div>
 
-        {isPending && (
-          <div className="category-skeleton-grid" aria-busy aria-hidden>
-            {Array.from({ length: 8 }, (_, i) => (
+        {isPending ? (
+          <div className="category-skeleton-grid" aria-hidden="true">
+            {Array.from({ length: SKELETON_CARDS }, (_, i) => (
               <ProductCardSkeleton key={i} />
             ))}
           </div>
-        )}
-
-        {isError && (
-          <p className="error-state">
-            {t("category.error")}
-            {error instanceof Error ? ` — ${error.message}` : "."}
-          </p>
-        )}
-
-        {!isPending && !isError && products.length === 0 && (
-          <EmptyState
-            icon="package"
-            title={t("category.empty")}
-            body={t(`home.genreCopy.${genre}`)}
+        ) : isError ? (
+          <div className="error-state catalog-error" role="alert">
+            <p>{t("category.error")}</p>
+            <Button variant="outline" onClick={() => void refetch()}>
+              {t("category.retry")}
+            </Button>
+          </div>
+        ) : products.length === 0 ? (
+          <CatalogEmpty
+            genre={genre}
+            type={type}
+            tokens={tokens}
+            label={tokenLabel}
+            onRemove={(token) => applyFilters(removeToken(filters, token))}
+            onClear={() => applyFilters(clearCatalogFilters(filters))}
           />
-        )}
-
-        {products.length > 0 && (
+        ) : (
           <>
-            <div className="category-brand-groups">
-              {brandGroups.map((group) => (
-                <section className="category-brand-group" key={group.slug}>
-                  <div className="category-brand-head">
-                    <h2>{group.name}</h2>
-                  </div>
-                  <div className="product-grid">
-                    {group.products.map((product, i) => (
-                      <ProductCard
-                        key={product._id}
-                        product={product}
-                        index={i}
-                      />
-                    ))}
-                  </div>
-                </section>
+            <div
+              className="product-grid catalog-grid"
+              aria-busy={isFetchingNextPage || undefined}
+            >
+              {products.map((product, i) => (
+                <ProductCard
+                  key={product._id}
+                  product={product}
+                  index={i % 20}
+                />
               ))}
+              {isFetchingNextPage
+                ? Array.from({ length: NEXT_PAGE_SKELETONS }, (_, i) => (
+                    <div key={`more-${i}`} aria-hidden="true">
+                      <ProductCardSkeleton />
+                    </div>
+                  ))
+                : null}
             </div>
+            <p className="sr-only" role="status" aria-live="polite">
+              {total !== undefined && pageCount > 1
+                ? t("category.shown", { shown: products.length, total })
+                : ""}
+            </p>
+            <div ref={sentinelRef} className="catalog-sentinel" />
 
-            {products.length > 0 && products.length < 4 ? (
+            {hasNextPage ? (
+              <div className="load-more-wrap catalog-more">
+                {total !== undefined ? (
+                  <>
+                    <p className="catalog-more__progress">
+                      {t("category.shown", { shown: products.length, total })}
+                    </p>
+                    <span className="catalog-more__bar" aria-hidden="true">
+                      <span style={progressStyle(progress / 100)} />
+                    </span>
+                  </>
+                ) : null}
+                <Button
+                  variant="outline"
+                  loading={isFetchingNextPage}
+                  onClick={() => void fetchNextPage()}
+                >
+                  {isFetchingNextPage
+                    ? t("category.loadingMore")
+                    : t("category.loadMore")}
+                </Button>
+              </div>
+            ) : pageCount > 1 ? (
+              <p className="catalog-end">
+                {t("category.end", { count: products.length })}
+              </p>
+            ) : null}
+
+            {products.length < 4 && tokens.length === 0 ? (
               <p className="category-more-coming" role="status">
                 {t("category.moreComing")}
               </p>
             ) : null}
 
-            {products.length === 1 && recommendations.length > 0 && (
+            {recommendations.length > 0 && (
               <section
                 className="category-discover"
                 aria-labelledby="category-discover-title"
@@ -331,27 +471,24 @@ export default function CategoryPage() {
                 </div>
               </section>
             )}
-
-            {hasNextPage && (
-              <div className="load-more-wrap" ref={loadMoreRef}>
-                <button
-                  type="button"
-                  className="btn-outline btn-skew btn-icon btn-liquid"
-                  disabled={isFetchingNextPage}
-                  onClick={() => fetchNextPage()}
-                >
-                  {isFetchingNextPage
-                    ? t("category.loadingMore")
-                    : t("category.loadMore")}
-                  {!isFetchingNextPage && (
-                    <Icon name="arrowRight" size={14} className="btn-arrow" />
-                  )}
-                </button>
-              </div>
-            )}
           </>
         )}
       </section>
+
+      <FiltersDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        value={filters}
+        genre={genre}
+        type={type}
+        allowAge={allowAge}
+        fallbackProducts={products}
+        facetsUnavailable={hasFacetFailure}
+        onApply={(next) => {
+          setDrawerOpen(false);
+          applyFilters(next);
+        }}
+      />
     </>
   );
 }

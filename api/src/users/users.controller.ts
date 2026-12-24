@@ -3,7 +3,9 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   Param,
+  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -41,22 +43,18 @@ export class UsersController {
   @Patch('adresses/:index')
   updateAddress(
     @CurrentUser() user: UserDocument,
-    @Param('index') index: string,
+    @Param('index', ParseIntPipe) index: number,
     @Body() dto: UpdateAddressDto,
   ) {
-    return this.usersService.updateAddress(
-      String(user._id),
-      Number(index),
-      dto,
-    );
+    return this.usersService.updateAddress(String(user._id), index, dto);
   }
 
   @Delete('adresses/:index')
   removeAddress(
     @CurrentUser() user: UserDocument,
-    @Param('index') index: string,
+    @Param('index', ParseIntPipe) index: number,
   ) {
-    return this.usersService.removeAddress(String(user._id), Number(index));
+    return this.usersService.removeAddress(String(user._id), index);
   }
 
   @Get('fidelite')
@@ -68,10 +66,11 @@ export class UsersController {
   listFavorites(
     @CurrentUser() user: UserDocument,
     @Query('lang') lang?: string,
+    @Headers('accept-language') acceptLang?: string,
   ) {
     return this.usersService.listFavorites(
       String(user._id),
-      parseLocale(lang) || DEFAULT_LOCALE,
+      parseLocale(lang || acceptLang) || DEFAULT_LOCALE,
     );
   }
 

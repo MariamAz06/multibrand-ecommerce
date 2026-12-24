@@ -1,8 +1,10 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
 import { ToastContext as Ctx, type ToastItem } from './toast-context'
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const { t: translate } = useTranslation()
   const [items, setItems] = useState<ToastItem[]>([])
 
   const dismiss = useCallback((id: string) => {
@@ -39,7 +41,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 <button
                   type="button"
                   className="ui-toast__close"
-                  aria-label="Fermer"
+                  aria-label={translate('common.close')}
                   onClick={() => dismiss(t.id)}
                 >
                   ×

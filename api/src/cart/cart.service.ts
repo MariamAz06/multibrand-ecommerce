@@ -10,9 +10,17 @@ import {
   resolveLocalized,
   type Locale,
 } from '../common/locale.js';
+import { effectivePrice } from '../common/price.js';
 import { Product, type ProductDocument } from '../products/schemas/product.schema.js';
 import type { AddCartItemDto, UpdateCartItemDto } from './dto/cart.dto.js';
 import { Cart, type CartDocument } from './schemas/cart.schema.js';
+
+const OUT_OF_STOCK = {
+  code: 'OUT_OF_STOCK',
+  message: 'Stock insuffisant',
+};
+
+type ItemWithId = CartDocument['items'][number] & { _id?: Types.ObjectId };
 
 @Injectable()
 export class CartService {
@@ -31,9 +39,10 @@ export class CartService {
     sessionId: string,
     dto: AddCartItemDto,
     lang: Locale = DEFAULT_LOCALE,
+    userId?: string,
   ) {
     const product = await this.productModel
-      .findOne({ _id: dto.productId, actif: true })
+      .findOne({ _id: dto.productId, actif: true, brandActif: { $ne: false } })
       .lean()
       .exec();
     if (!product) {
@@ -51,10 +60,7 @@ export class CartService {
       });
     }
     if (variant.stock < dto.quantite) {
-      throw new BadRequestException({
-        code: 'OUT_OF_STOCK',
-        message: 'Stock insuffisant',
-      });
+      throw new BadRequestException(OUT_OF_STOCK);
     }
 
     const cart = await this.findOrCreate(sessionId);
@@ -67,10 +73,7 @@ export class CartService {
     if (existing) {
       const nextQty = existing.quantite + dto.quantite;
       if (variant.stock < nextQty) {
-        throw new BadRequestException({
-          code: 'OUT_OF_STOCK',
-          message: 'Stock insuffisant',
-        });
+        throw new BadRequestException(OUT_OF_STOCK);
       }
       existing.quantite = nextQty;
     } else {
@@ -82,6 +85,7 @@ export class CartService {
     }
 
     await cart.save();
+    await this.mirrorToUser(cart, userId);
     return this.toPublic(cart, lang);
   }
 
@@ -90,24 +94,23 @@ export class CartService {
     itemId: string,
     dto: UpdateCartItemDto,
     lang: Locale = DEFAULT_LOCALE,
+    userId?: string,
   ) {
     const cart = await this.findOrCreate(sessionId);
     const item = this.findItem(cart, itemId);
 
     const product = await this.productModel
-      .findById(item.productId)
+      .findOne({ _id: item.productId, actif: true })
       .lean()
       .exec();
     const variant = product?.variantes.find((v) => v.sku === item.variantSku);
     if (!variant || variant.stock < dto.quantite) {
-      throw new BadRequestException({
-        code: 'OUT_OF_STOCK',
-        message: 'Stock insuffisant',
-      });
+      throw new BadRequestException(OUT_OF_STOCK);
     }
 
     item.quantite = dto.quantite;
     await cart.save();
+    await this.mirrorToUser(cart, userId);
     return this.toPublic(cart, lang);
   }
 
@@ -115,12 +118,13 @@ export class CartService {
     sessionId: string,
     itemId: string,
     lang: Locale = DEFAULT_LOCALE,
+    userId?: string,
   ) {
     const cart = await this.findOrCreate(sessionId);
     const before = cart.items.length;
     cart.set(
       'items',
-      cart.items.filter((i) => String((i as { _id?: Types.ObjectId })._id) !== itemId),
+      cart.items.filter((i) => String((i as ItemWithId)._id) !== itemId),
     );
     if (cart.items.length === before) {
       throw new NotFoundException({
@@ -129,13 +133,14 @@ export class CartService {
       });
     }
     await cart.save();
+    await this.mirrorToUser(cart, userId);
     return this.toPublic(cart, lang);
   }
 
   private findItem(cart: CartDocument, itemId: string) {
     const item = cart.items.find(
-      (i) => String((i as { _id?: Types.ObjectId })._id) === itemId,
-    ) as (typeof cart.items)[number] & { _id: Types.ObjectId; quantite: number; productId: Types.ObjectId; variantSku: string };
+      (i) => String((i as ItemWithId)._id) === itemId,
+    );
     if (!item) {
       throw new NotFoundException({
         code: 'CART_ITEM_NOT_FOUND',
@@ -145,29 +150,32 @@ export class CartService {
     return item;
   }
 
-  async clear(sessionId: string) {
+  async clear(sessionId: string, userId?: string) {
     const cart = await this.findOrCreate(sessionId);
     cart.items.splice(0, cart.items.length);
     await cart.save();
+    await this.mirrorToUser(cart, userId);
     return { items: [], sousTotal: 0, count: 0 };
   }
 
-  /** Fusionne le panier session dans le panier utilisateur à la connexion */
+  /**
+   * Fusionne le panier session dans le panier utilisateur à la connexion.
+   * Les lignes dont le produit est inactif / supprimé / sans stock sont écartées,
+   * les quantités sont plafonnées au stock disponible.
+   */
   async mergeSessionToUser(sessionId: string, userId: string) {
     const sessionCart = await this.cartModel.findOne({ sessionId }).exec();
+    const userOid = new Types.ObjectId(userId);
+
+    let userCart = await this.cartModel.findOne({ userId: userOid }).exec();
     if (!sessionCart?.items.length) {
-      await this.ensureUserCart(userId);
+      if (!userCart) {
+        await this.cartModel.create({ userId: userOid, items: [] });
+      }
       return;
     }
-
-    let userCart = await this.cartModel
-      .findOne({ userId: new Types.ObjectId(userId) })
-      .exec();
     if (!userCart) {
-      userCart = await this.cartModel.create({
-        userId: new Types.ObjectId(userId),
-        items: [],
-      });
+      userCart = await this.cartModel.create({ userId: userOid, items: [] });
     }
 
     for (const line of sessionCart.items) {
@@ -177,7 +185,9 @@ export class CartService {
           i.variantSku === line.variantSku,
       );
       if (existing) {
-        existing.quantite += line.quantite;
+        // Le panier session est un miroir du panier utilisateur après chaque connexion :
+        // additionner doublerait les quantités à chaque reconnexion sur le même appareil.
+        existing.quantite = Math.max(existing.quantite, line.quantite);
       } else {
         userCart.items.push({
           productId: line.productId,
@@ -187,57 +197,100 @@ export class CartService {
       }
     }
 
+    const valid = await this.sanitizeLines(
+      userCart.items.map((i) => ({
+        productId: i.productId,
+        variantSku: i.variantSku,
+        quantite: i.quantite,
+      })),
+    );
+    userCart.set('items', valid);
     await userCart.save();
 
     // Remplace le panier session par une copie miroir (même contenu)
-    sessionCart.items.splice(0, sessionCart.items.length, ...userCart.items.map((i) => ({
-      productId: i.productId,
-      variantSku: i.variantSku,
-      quantite: i.quantite,
-    })));
+    sessionCart.set('items', valid);
     await sessionCart.save();
   }
 
-  private async ensureUserCart(userId: string) {
-    const exists = await this.cartModel
-      .exists({ userId: new Types.ObjectId(userId) })
+  /** Retire les lignes invalides et plafonne les quantités au stock. */
+  private async sanitizeLines(
+    lines: { productId: Types.ObjectId; variantSku: string; quantite: number }[],
+  ) {
+    if (lines.length === 0) return lines;
+    const products = await this.productModel
+      .find({ _id: { $in: lines.map((l) => l.productId) }, actif: true })
+      .select('variantes.sku variantes.stock')
+      .lean()
       .exec();
-    if (!exists) {
-      await this.cartModel.create({
-        userId: new Types.ObjectId(userId),
-        items: [],
-      });
+    const byId = new Map(products.map((p) => [String(p._id), p]));
+
+    const out: typeof lines = [];
+    for (const line of lines) {
+      const variant = byId
+        .get(String(line.productId))
+        ?.variantes.find((v) => v.sku === line.variantSku);
+      if (!variant || variant.stock <= 0) continue;
+      out.push({ ...line, quantite: Math.min(line.quantite, variant.stock) });
     }
+    return out;
+  }
+
+  /** Garde le panier lié au compte à jour pour un utilisateur connecté (multi-appareils). */
+  private async mirrorToUser(cart: CartDocument, userId?: string) {
+    if (!userId || !Types.ObjectId.isValid(userId)) return;
+    await this.cartModel
+      .updateOne(
+        { userId: new Types.ObjectId(userId) },
+        {
+          $set: {
+            items: cart.items.map((i) => ({
+              productId: i.productId,
+              variantSku: i.variantSku,
+              quantite: i.quantite,
+            })),
+          },
+        },
+        { upsert: true },
+      )
+      .exec();
   }
 
   private async findOrCreate(sessionId: string) {
-    let cart = await this.cartModel.findOne({ sessionId }).exec();
-    if (!cart) {
-      cart = await this.cartModel.create({ sessionId, items: [] });
-    }
-    return cart;
+    return this.cartModel
+      .findOneAndUpdate(
+        { sessionId },
+        { $setOnInsert: { sessionId, items: [] } },
+        { upsert: true, returnDocument: 'after' },
+      )
+      .exec() as Promise<CartDocument>;
   }
 
   private async toPublic(cart: CartDocument, lang: Locale) {
+    const ids = [...new Set(cart.items.map((i) => String(i.productId)))];
+    const products = ids.length
+      ? await this.productModel
+          .find({ _id: { $in: ids }, actif: true })
+          .lean()
+          .exec()
+      : [];
+    const byId = new Map(products.map((p) => [String(p._id), p]));
+
     const enriched = [];
     let sousTotal = 0;
 
     for (const item of cart.items) {
-      const product = await this.productModel
-        .findById(item.productId)
-        .lean()
-        .exec();
-      if (!product || !product.actif) continue;
+      const product = byId.get(String(item.productId));
+      if (!product) continue;
 
       const variant = product.variantes.find((v) => v.sku === item.variantSku);
       if (!variant) continue;
 
-      const unitPrice = product.prixPromo ?? product.prix;
+      const unitPrice = effectivePrice(product);
       const lineTotal = unitPrice * item.quantite;
       sousTotal += lineTotal;
 
       enriched.push({
-        _id: String((item as { _id?: Types.ObjectId })._id ?? ''),
+        _id: String((item as ItemWithId)._id ?? ''),
         productId: String(item.productId),
         variantSku: item.variantSku,
         quantite: item.quantite,

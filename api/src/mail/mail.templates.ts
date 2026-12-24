@@ -24,6 +24,12 @@ function esc(value: string | number | undefined | null): string {
     .replaceAll('"', '&quot;');
 }
 
+/** Lien de suivi : la page de confirmation exige le téléphone (`?tel=`) pour les invités. */
+function orderLink(v: Vars, lang: Locale): string {
+  const tel = v.tel ? `?tel=${encodeURIComponent(String(v.tel))}` : '';
+  return `${v.clientUrl}/${lang}/commande/${v.numero}${tel}`;
+}
+
 interface Copy {
   subject: (v: Vars) => string;
   title: (v: Vars) => string;
@@ -40,7 +46,7 @@ const COPY: Record<EmailKind, Record<Locale, Copy>> = {
         `Nous avons bien reçu votre commande <strong>${esc(v.numero)}</strong> d'un montant de <strong>${esc(v.total)}</strong>. Nous vous tiendrons informé(e) à chaque étape.`,
       cta: (v) => ({
         label: 'Suivre ma commande',
-        href: `${v.clientUrl}/fr/commande/${v.numero}`,
+        href: orderLink(v, 'fr'),
       }),
     },
     en: {
@@ -50,7 +56,7 @@ const COPY: Record<EmailKind, Record<Locale, Copy>> = {
         `We received your order <strong>${esc(v.numero)}</strong> totalling <strong>${esc(v.total)}</strong>. We will keep you posted at every step.`,
       cta: (v) => ({
         label: 'Track my order',
-        href: `${v.clientUrl}/en/commande/${v.numero}`,
+        href: orderLink(v, 'en'),
       }),
     },
     ar: {
@@ -60,7 +66,7 @@ const COPY: Record<EmailKind, Record<Locale, Copy>> = {
         `لقد استلمنا طلبك <strong>${esc(v.numero)}</strong> بقيمة <strong>${esc(v.total)}</strong>. سنوافيك بكل مرحلة.`,
       cta: (v) => ({
         label: 'تتبع طلبي',
-        href: `${v.clientUrl}/ar/commande/${v.numero}`,
+        href: orderLink(v, 'ar'),
       }),
     },
   },
@@ -95,7 +101,7 @@ const COPY: Record<EmailKind, Record<Locale, Copy>> = {
         }`,
       cta: (v) => ({
         label: 'Suivre ma commande',
-        href: `${v.clientUrl}/fr/commande/${v.numero}`,
+        href: orderLink(v, 'fr'),
       }),
     },
     en: {
@@ -109,7 +115,7 @@ const COPY: Record<EmailKind, Record<Locale, Copy>> = {
         }`,
       cta: (v) => ({
         label: 'Track my order',
-        href: `${v.clientUrl}/en/commande/${v.numero}`,
+        href: orderLink(v, 'en'),
       }),
     },
     ar: {
@@ -123,7 +129,7 @@ const COPY: Record<EmailKind, Record<Locale, Copy>> = {
         }`,
       cta: (v) => ({
         label: 'تتبع طلبي',
-        href: `${v.clientUrl}/ar/commande/${v.numero}`,
+        href: orderLink(v, 'ar'),
       }),
     },
   },

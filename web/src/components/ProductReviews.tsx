@@ -1,10 +1,11 @@
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { useLocalePath } from '../hooks/useLocalePath'
@@ -14,25 +15,86 @@ import {
   fetchReviews,
   saveReview,
 } from '../lib/api'
-import { resolveLocale } from '../lib/format'
+import { apiErrorMessage } from '../lib/apiErrors'
+import { formatRating, resolveLocale } from '../lib/format'
+import { progressStyle } from '../lib/motion'
 import { useAuthStore } from '../store/authStore'
-import type { MyReview } from '../types'
+import type { MyReview, ReviewSort, ReviewSummary } from '../types'
 import { Icon } from './Icon'
 import { StarInput, Stars } from './StarRating'
+import { Badge, Button, Input, Select, Skeleton, Textarea } from './ui'
 
 type OwnReview = NonNullable<MyReview['review']>
+
+const RATINGS = [5, 4, 3, 2, 1] as const
+
+export function ReviewsSummary({ summary }: { summary: ReviewSummary }) {
+  const { t, i18n } = useTranslation()
+  const pctFmt = new Intl.NumberFormat(resolveLocale(i18n.language), {
+    style: 'percent',
+    maximumFractionDigits: 0,
+  })
+  const total = summary.total
+
+  return (
+    <div className="reviews-head">
+      <div className="reviews-average">
+        <span className="reviews-average-num">
+          {formatRating(summary.moyenne, i18n.language)}
+        </span>
+        <Stars value={summary.moyenne} size={18} />
+        <span className="text-soft text-sm">{t('reviews.count', { count: total })}</span>
+        {(summary.verifies ?? 0) > 0 ? (
+          <span className="reviews-verified-share">
+            <Icon name="check" size={12} />
+            {t('reviews.verifiedShare', { count: summary.verifies, total })}
+          </span>
+        ) : null}
+      </div>
+      <ul className="reviews-distribution" aria-label={t('reviews.distribution')}>
+        {RATINGS.map((n) => {
+          const count = summary.distribution[String(n)] ?? 0
+          const share = total > 0 ? count / total : 0
+          return (
+            <li key={n}>
+              <span aria-hidden="true" className="reviews-distribution__label">
+                {n} <span className="reviews-distribution__star">★</span>
+              </span>
+              <span className="reviews-bar" aria-hidden="true">
+                <span style={progressStyle(share)} />
+              </span>
+              <span aria-hidden="true" className="reviews-distribution__value">
+                {pctFmt.format(share)}
+              </span>
+              <span className="sr-only">
+                {t('reviews.distributionRow', {
+                  n,
+                  count,
+                  percent: pctFmt.format(share),
+                })}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
 
 export function ProductReviews({ slug }: { slug: string }) {
   const { t, i18n } = useTranslation()
   const lp = useLocalePath()
   const qc = useQueryClient()
   const user = useAuthStore((s) => s.user)
+  const sortId = useId()
+  const [sort, setSort] = useState<ReviewSort>('recent')
 
   const reviews = useInfiniteQuery({
-    queryKey: ['reviews', slug],
-    queryFn: ({ pageParam }) => fetchReviews(slug, pageParam),
+    queryKey: ['reviews', slug, sort],
+    queryFn: ({ pageParam }) => fetchReviews(slug, pageParam, sort),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
   })
 
   const mine = useQuery({
@@ -79,7 +141,7 @@ export function ProductReviews({ slug }: { slug: string }) {
       setEditing(false)
       setMsg({ text: t('reviews.saved'), ok: true })
     },
-    onError: (err: Error) => setMsg({ text: err.message, ok: false }),
+    onError: (err) => setMsg({ text: apiErrorMessage(err, t, 'reviews.error'), ok: false }),
   })
 
   const deleteMut = useMutation({
@@ -90,7 +152,7 @@ export function ProductReviews({ slug }: { slug: string }) {
       setEditing(false)
       setMsg({ text: t('reviews.deleted'), ok: true })
     },
-    onError: (err: Error) => setMsg({ text: err.message, ok: false }),
+    onError: (err) => setMsg({ text: apiErrorMessage(err, t, 'reviews.error'), ok: false }),
   })
 
   const summary = reviews.data?.pages[0]?.summary
@@ -134,31 +196,7 @@ export function ProductReviews({ slug }: { slug: string }) {
         {t('reviews.title')}
       </h2>
 
-      {summary && total > 0 ? (
-        <div className="reviews-head">
-          <div className="reviews-average">
-            <span className="reviews-average-num">{summary.moyenne.toFixed(1)}</span>
-            <Stars value={summary.moyenne} size={18} />
-            <span className="text-soft text-sm">
-              {t('reviews.count', { count: total })}
-            </span>
-          </div>
-          <ul className="reviews-distribution" aria-hidden="true">
-            {[5, 4, 3, 2, 1].map((n) => {
-              const count = summary.distribution[String(n)] ?? 0
-              return (
-                <li key={n}>
-                  <span>{n} ★</span>
-                  <span className="reviews-bar">
-                    <span style={{ width: `${(count / total) * 100}%` }} />
-                  </span>
-                  <span className="text-soft">{count}</span>
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      ) : null}
+      {summary && total > 0 ? <ReviewsSummary summary={summary} /> : null}
 
       <div className="reviews-form-wrap">
         {!user ? (
@@ -172,41 +210,39 @@ export function ProductReviews({ slug }: { slug: string }) {
               {existing ? t('reviews.edit') : t('reviews.write')}
             </p>
             <StarInput value={note} onChange={setNote} label={t('reviews.yourRating')} />
-            <label className="field">
-              <span>{t('reviews.titleLabel')}</span>
-              <input
-                value={titre}
-                maxLength={120}
-                onChange={(e) => setTitre(e.target.value)}
-              />
-            </label>
-            <label className="field">
-              <span>{t('reviews.commentLabel')}</span>
-              <textarea
-                rows={4}
-                required
-                minLength={3}
-                maxLength={2000}
-                value={commentaire}
-                onChange={(e) => setCommentaire(e.target.value)}
-                placeholder={t('reviews.commentHint')}
-              />
-            </label>
+            <Input
+              id={`${sortId}-titre`}
+              label={t('reviews.titleLabel')}
+              value={titre}
+              maxLength={120}
+              onChange={(e) => setTitre(e.target.value)}
+            />
+            <Textarea
+              id={`${sortId}-commentaire`}
+              label={t('reviews.commentLabel')}
+              rows={4}
+              required
+              minLength={3}
+              maxLength={2000}
+              value={commentaire}
+              onChange={(e) => setCommentaire(e.target.value)}
+              placeholder={t('reviews.commentHint')}
+            />
             {mine.data && !mine.data.peutVerifier ? (
               <p className="text-soft text-xs">{t('reviews.verifiedHint')}</p>
             ) : null}
             <div className="flex flex-wrap gap-2">
-              <button
+              <Button
                 type="submit"
-                className="btn-primary btn-icon"
-                disabled={saveMut.isPending || commentaire.trim().length < 3}
+                loading={saveMut.isPending}
+                disabled={commentaire.trim().length < 3}
+                icon={<Icon name="check" size={14} />}
               >
-                <Icon name="check" size={14} />
                 {existing ? t('reviews.update') : t('reviews.submit')}
-              </button>
-              <button type="button" className="btn-ghost" onClick={cancelForm}>
+              </Button>
+              <Button variant="ghost" onClick={cancelForm}>
                 {t('adminPlus.cancel')}
-              </button>
+              </Button>
             </div>
           </form>
         ) : existing ? (
@@ -219,24 +255,22 @@ export function ProductReviews({ slug }: { slug: string }) {
               <p className="text-soft text-xs">{t('reviews.hiddenNote')}</p>
             ) : null}
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn-outline" onClick={openForm}>
+              <Button variant="outline" onClick={openForm}>
                 {t('reviews.edit')}
-              </button>
-              <button
-                type="button"
-                className="btn-ghost admin-danger"
-                disabled={deleteMut.isPending}
-                onClick={onDelete}
-              >
+              </Button>
+              <Button variant="ghost" loading={deleteMut.isPending} onClick={onDelete}>
                 {t('reviews.delete')}
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
-          <button type="button" className="btn-primary btn-icon reviews-cta" onClick={openForm}>
-            <Icon name="star" size={14} />
+          <Button
+            className="reviews-cta"
+            icon={<Icon name="star" size={14} />}
+            onClick={openForm}
+          >
             {t('reviews.write')}
-          </button>
+          </Button>
         )}
         {msg ? (
           <p className={`product-feedback${msg.ok ? ' is-ok' : ''}`} role="status">
@@ -245,24 +279,58 @@ export function ProductReviews({ slug }: { slug: string }) {
         ) : null}
       </div>
 
+      {total > 1 ? (
+        <div className="reviews-toolbar">
+          <p className="reviews-toolbar__legend">
+            <Badge tone="signal" solid className="reviews-verified">
+              <Icon name="check" size={11} />
+              {t('reviews.verified')}
+            </Badge>
+            <span className="text-soft text-xs">{t('reviews.verifiedLegend')}</span>
+          </p>
+          <div className="reviews-sort">
+            <Select
+              id={`${sortId}-sort`}
+              label={t('reviews.sortLabel')}
+              value={sort}
+              onChange={(e) => setSort(e.target.value as ReviewSort)}
+              options={[
+                { value: 'recent', label: t('reviews.sortRecent') },
+                { value: 'top', label: t('reviews.sortTop') },
+              ]}
+            />
+          </div>
+        </div>
+      ) : null}
+
       {reviews.isPending ? (
-        <p className="text-soft">…</p>
+        <div className="reviews-list" aria-hidden="true">
+          {[0, 1].map((i) => (
+            <div key={i} className="reviews-item">
+              <Skeleton variant="text" width="30%" height={12} />
+              <Skeleton variant="text" width="85%" height={12} />
+              <Skeleton variant="text" width="60%" height={12} />
+            </div>
+          ))}
+        </div>
       ) : reviews.isError ? (
-        <p className="text-soft">{t('order.error')}</p>
+        <p className="text-soft" role="alert">
+          {apiErrorMessage(reviews.error, t, 'reviews.loadError')}
+        </p>
       ) : items.length === 0 ? (
         <p className="text-soft">{t('reviews.none')}</p>
       ) : (
-        <ul className="reviews-list">
+        <ul className="reviews-list" aria-busy={reviews.isPlaceholderData || undefined}>
           {items.map((r) => (
             <li key={r._id} className="reviews-item">
               <div className="reviews-item-head">
                 <Stars value={r.note} size={14} />
                 <strong>{r.auteur}</strong>
                 {r.verifie ? (
-                  <span className="reviews-verified">
+                  <Badge tone="signal" solid className="reviews-verified">
                     <Icon name="check" size={11} />
                     {t('reviews.verified')}
-                  </span>
+                  </Badge>
                 ) : null}
                 {r.createdAt ? (
                   <time className="text-soft text-xs reviews-date" dateTime={r.createdAt}>
@@ -278,14 +346,14 @@ export function ProductReviews({ slug }: { slug: string }) {
       )}
 
       {reviews.hasNextPage ? (
-        <button
-          type="button"
-          className="btn-outline reviews-cta"
-          disabled={reviews.isFetchingNextPage}
+        <Button
+          variant="outline"
+          className="reviews-cta"
+          loading={reviews.isFetchingNextPage}
           onClick={() => void reviews.fetchNextPage()}
         >
           {t('reviews.loadMore')}
-        </button>
+        </Button>
       ) : null}
     </section>
   )

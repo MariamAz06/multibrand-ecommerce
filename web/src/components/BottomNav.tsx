@@ -17,27 +17,27 @@ export function BottomNav() {
   const pathAfterLang = parts.slice(1).join('/')
   const isHome = parts.length <= 1
   const isCategories =
-    parts[2] === 'femme' ||
-    parts[2] === 'homme' ||
-    parts[2] === 'enfant' ||
+    parts[1] === 'femme' ||
+    parts[1] === 'homme' ||
+    parts[1] === 'enfant' ||
     pathAfterLang.startsWith('marques')
   const isFav = pathAfterLang === 'favoris'
 
   return (
-    <nav className="bottom-nav" aria-label={t('nav.mobile', { defaultValue: 'Navigation' })}>
+    <nav className="bottom-nav" aria-label={t('nav.mobile')}>
       <Link
         to={lp('/')}
         className={`bottom-nav__item${isHome ? ' is-active' : ''}`}
       >
         <Icon name="spark" size={20} />
-        <span>{t('nav.home', { defaultValue: 'Accueil' })}</span>
+        <span>{t('nav.home')}</span>
       </Link>
       <Link
         to={lp('/femme/vetements')}
         className={`bottom-nav__item${isCategories ? ' is-active' : ''}`}
       >
         <Icon name="filter" size={20} />
-        <span>{t('nav.categories', { defaultValue: 'Catégories' })}</span>
+        <span>{t('nav.categories')}</span>
       </Link>
       <button
         type="button"
@@ -45,7 +45,7 @@ export function BottomNav() {
         onClick={openSearchPalette}
       >
         <Icon name="search" size={20} />
-        <span>{t('nav.search', { defaultValue: 'Recherche' })}</span>
+        <span>{t('nav.search')}</span>
       </button>
       <Link
         to={lp('/favoris')}

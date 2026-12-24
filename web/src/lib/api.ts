@@ -9,11 +9,13 @@ import type {
   AdminReview,
   AdminUser,
   Brand,
+  CatalogFacets,
   LoyaltySummary,
   MyReview,
   Quote,
   QuotePayload,
   RelatedProducts,
+  ReviewSort,
   ReviewsPage,
   StockOverview,
   UpdateAdminCouponPayload,
@@ -30,6 +32,7 @@ import type {
   User,
   UserAddress,
 } from '../types'
+import { ApiError } from './apiErrors'
 import { getSessionId } from './session'
 
 /** Base API : relative (proxy Vite) ou URL absolue en prod. */
@@ -69,18 +72,20 @@ export async function apiFetch<T>(
 
   if (!response.ok) {
     let message = `API ${response.status}: ${response.statusText}`
+    let code: string | undefined
     try {
       const body = (await response.json()) as {
         error?: { message?: string; code?: string }
         message?: string | string[]
       }
+      code = body.error?.code
       if (body.error?.message) message = body.error.message
       else if (Array.isArray(body.message)) message = body.message.join(', ')
       else if (typeof body.message === 'string') message = body.message
     } catch {
       /* ignore */
     }
-    throw new Error(message)
+    throw new ApiError(message, response.status, code)
   }
 
   if (response.status === 204) return undefined as T
@@ -102,6 +107,15 @@ function toQuery(params: Record<string, string | number | boolean | undefined>) 
 export function fetchProducts(filters: ProductFilters = {}) {
   return apiFetch<PaginatedProducts>(
     `/api/v1/products${toQuery({
+      ...(filters as Record<string, string | number | boolean | undefined>),
+      lang: filters.lang ?? currentLang(),
+    })}`,
+  )
+}
+
+export function fetchFacets(filters: Omit<ProductFilters, 'cursor' | 'limit'> = {}) {
+  return apiFetch<CatalogFacets>(
+    `/api/v1/products/facets${toQuery({
       ...(filters as Record<string, string | number | boolean | undefined>),
       lang: filters.lang ?? currentLang(),
     })}`,
@@ -225,9 +239,13 @@ export function cancelGuestOrder(numero: string, telephone: string, motif?: stri
 
 /* ----------------------------- Avis produits ---------------------------- */
 
-export function fetchReviews(slug: string, cursor?: string) {
+export function fetchReviews(
+  slug: string,
+  cursor?: string,
+  sort: ReviewSort = 'recent',
+) {
   return apiFetch<ReviewsPage>(
-    `/api/v1/products/${encodeURIComponent(slug)}/reviews${toQuery({ cursor, limit: 6 })}`,
+    `/api/v1/products/${encodeURIComponent(slug)}/reviews${toQuery({ cursor, limit: 6, sort })}`,
   )
 }
 
@@ -287,9 +305,10 @@ export function fetchLoyalty() {
   return apiFetch<LoyaltySummary>('/api/v1/users/me/fidelite')
 }
 
-export function simulatePayment(numero: string) {
+/** Paiement simulé (démo) : réservé au propriétaire (compte connecté ou téléphone de la commande). */
+export function simulatePayment(numero: string, telephone?: string) {
   return apiFetch<Order>(
-    `/api/v1/payments/simulate/${encodeURIComponent(numero)}`,
+    `/api/v1/payments/simulate/${encodeURIComponent(numero)}${toQuery({ telephone })}`,
     { method: 'POST' },
   )
 }
@@ -325,8 +344,9 @@ export function logoutApi() {
   return apiFetch<{ ok: boolean }>('/api/v1/auth/logout', { method: 'POST' })
 }
 
+/** `user` vaut `null` quand personne n'est connecté (200 côté API). */
 export function fetchMe() {
-  return apiFetch<{ user: User }>('/api/v1/auth/me')
+  return apiFetch<{ user: User | null }>('/api/v1/auth/me')
 }
 
 export function updateProfileApi(payload: {
@@ -394,9 +414,9 @@ export function fetchAdminDashboard() {
   return apiFetch<AdminDashboard>('/api/v1/admin/dashboard')
 }
 
-export function fetchAdminOrders(statut?: string) {
+export function fetchAdminOrders(statut?: string, limit = 500) {
   return apiFetch<Order[]>(
-    `/api/v1/admin/orders${toQuery({ statut })}`,
+    `/api/v1/admin/orders${toQuery({ statut, limit })}`,
   )
 }
 
@@ -435,6 +455,18 @@ export function patchAdminProduct(
     method: 'PATCH',
     body: JSON.stringify(body),
   })
+}
+
+/** Réapprovisionnement atomique : `delta` (relatif) ou `stock` (absolu), sans réécrire le produit. */
+export function adjustAdminVariantStock(
+  productId: string,
+  sku: string,
+  body: { delta: number } | { stock: number },
+) {
+  return apiFetch<AdminProduct>(
+    `/api/v1/admin/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(sku)}/stock`,
+    { method: 'PATCH', body: JSON.stringify(body) },
+  )
 }
 
 export function fetchAdminBrands() {
@@ -546,7 +578,9 @@ export async function downloadAdminOrdersCsv(params: {
     apiUrl(`/api/v1/admin/orders/export${toQuery(params)}`),
     { credentials: 'include' },
   )
-  if (!response.ok) throw new Error(`API ${response.status}`)
+  if (!response.ok) {
+    throw new ApiError(`API ${response.status}`, response.status)
+  }
   const blob = await response.blob()
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')

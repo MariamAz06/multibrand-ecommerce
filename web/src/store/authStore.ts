@@ -7,7 +7,9 @@ import {
   registerApi,
   updateProfileApi,
 } from '../lib/api'
+import { ApiError } from '../lib/apiErrors'
 import type { User } from '../types'
+import { useCartStore } from './cartStore'
 
 interface AuthState {
   user: User | null
@@ -59,9 +61,14 @@ export const useAuthStore = create<AuthState>()(
           try {
             await waitForPersistHydration()
             const { user } = await fetchMe()
-            set({ user, hydrated: true })
-          } catch {
-            set({ user: null, hydrated: true })
+            // `user: null` = pas de session valide (cookie absent ou expiré)
+            set({ user: user ?? null, hydrated: true })
+          } catch (err) {
+            // Session refusée (401/403) : on se déconnecte. Réseau ou 5xx : on garde
+            // l'utilisateur persisté pour ne pas déconnecter sur une simple coupure.
+            const rejected =
+              err instanceof ApiError && (err.status === 401 || err.status === 403)
+            set((s) => ({ user: rejected ? null : s.user, hydrated: true }))
           } finally {
             bootstrapPromise = null
           }
@@ -94,6 +101,8 @@ export const useAuthStore = create<AuthState>()(
           await logoutApi()
         } finally {
           set({ user: null, hydrated: true })
+          // Appareil partagé : le panier du compte ne doit pas rester visible après déconnexion
+          await useCartStore.getState().clear()
         }
       },
 

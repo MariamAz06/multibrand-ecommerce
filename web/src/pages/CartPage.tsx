@@ -1,19 +1,23 @@
 import { useTranslation } from 'react-i18next'
+import { colorLabel } from '../lib/catalogLabels'
 import { Link } from 'react-router-dom'
+import { CartLineControls } from '../components/CartLineControls'
 import { EmptyState } from '../components/EmptyState'
+import { FreeShippingProgress } from '../components/FreeShippingProgress'
 import { Icon } from '../components/Icon'
 import { Magnetic } from '../components/Magnetic'
 import { PageMasthead } from '../components/PageMasthead'
 import { Reveal } from '../components/Reveal'
+import { SmartImage } from '../components/SmartImage'
 import { useLocalePath } from '../hooks/useLocalePath'
 import { formatPrice } from '../lib/format'
-import { calcShipping, SHIPPING_FREE_THRESHOLD } from '../lib/shipping'
+import { calcShipping } from '../lib/shipping'
 import { useCartStore } from '../store/cartStore'
 
 export default function CartPage() {
   const { t } = useTranslation()
   const lp = useLocalePath()
-  const { items, updateQty, removeItem, sousTotal } = useCartStore()
+  const { items, sousTotal, count } = useCartStore()
   const sub = sousTotal()
   const shipping = calcShipping(sub)
   const total = sub + shipping
@@ -24,11 +28,11 @@ export default function CartPage() {
         eyebrow={t('cart.eyebrow')}
         title={t('cart.title')}
         lead={t('cart.lead')}
-        stamp="bag"
+        stamp={t('cart.stamp')}
         meta={
           items.length > 0 ? (
             <span className="pill pill-ink">
-              {items.length} · {formatPrice(sub)}
+              {t('cart.itemCount', { count: count() })} · {formatPrice(sub)}
             </span>
           ) : null
         }
@@ -58,11 +62,14 @@ export default function CartPage() {
                   to={lp(`/${item.genre}/${item.type}/${item.slug}`)}
                   className="cart-page-thumb-wrap"
                 >
-                  {item.image ? (
-                    <img src={item.image} alt="" className="cart-page-thumb" />
-                  ) : (
-                    <div className="cart-page-thumb skeleton" />
-                  )}
+                  <SmartImage
+                    src={item.image}
+                    alt=""
+                    className="cart-page-thumb"
+                    aspectRatio="4 / 5"
+                    width={128}
+                    height={160}
+                  />
                 </Link>
                 <div className="min-w-0 flex-1">
                   <p className="product-card-brand">{item.marque}</p>
@@ -73,40 +80,13 @@ export default function CartPage() {
                     {item.titre}
                   </Link>
                   <p className="mt-1 text-sm text-soft">
-                    {item.taille} · {item.couleur}
+                    {item.taille} · {colorLabel(t, item.couleur)}
                   </p>
                   <p className="mt-2 font-display font-bold">
                     {formatPrice(item.prix * item.quantite)}
                   </p>
-                  <div className="mt-3 flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        className="qty-btn"
-                        aria-label="−"
-                        onClick={() =>
-                          void updateQty(item.id, Math.max(1, item.quantite - 1))
-                        }
-                      >
-                        <Icon name="minus" size={12} />
-                      </button>
-                      <span className="text-sm tabular-nums">{item.quantite}</span>
-                      <button
-                        type="button"
-                        className="qty-btn"
-                        aria-label="+"
-                        onClick={() => void updateQty(item.id, item.quantite + 1)}
-                      >
-                        <Icon name="plus" size={12} />
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      className="text-xs text-soft underline"
-                      onClick={() => void removeItem(item.id)}
-                    >
-                      {t('cart.remove')}
-                    </button>
+                  <div className="mt-3">
+                    <CartLineControls item={item} />
                   </div>
                 </div>
               </li>
@@ -123,16 +103,12 @@ export default function CartPage() {
               <div className="flex justify-between">
                 <span className="text-soft">{t('cart.shipping')}</span>
                 <span className="font-semibold">
-                  {shipping === 0 ? t('cart.shippingFree') : formatPrice(shipping)}
+                  {shipping === 0
+                    ? t('cart.shippingFree')
+                    : t('checkout.shippingFrom', { amount: formatPrice(shipping) })}
                 </span>
               </div>
-              {shipping > 0 && (
-                <p className="text-xs text-soft">
-                  {t('cart.shippingHint', {
-                    amount: formatPrice(SHIPPING_FREE_THRESHOLD),
-                  })}
-                </p>
-              )}
+              <FreeShippingProgress amount={sub} />
               <div className="cart-summary-total">
                 <span>{t('cart.total')}</span>
                 <span>{formatPrice(total)}</span>

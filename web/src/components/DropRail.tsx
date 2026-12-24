@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { useLocalePath } from '../hooks/useLocalePath'
 import { useProducts } from '../hooks/useProducts'
 import { formatPrice } from '../lib/format'
+import { effectivePrice } from '../lib/price'
+import { scrollBehavior } from '../lib/motion'
 import { Icon } from './Icon'
 import { MediaReveal } from './MediaReveal'
 import { Reveal } from './Reveal'
@@ -15,19 +17,30 @@ export function DropRail() {
   const { data, isPending } = useProducts({ tri: 'nouveautes' })
   const items = data?.pages[0]?.items.slice(0, 10) ?? []
   const scrollerRef = useRef<HTMLDivElement>(null)
-  const [progress, setProgress] = useState(0)
+  const barRef = useRef<HTMLDivElement>(null)
 
+  // Progression écrite directement en style (scaleX) : pas de rendu React pendant le défilement
   useEffect(() => {
     const el = scrollerRef.current
-    if (!el) return
+    const bar = barRef.current
+    if (!el || !bar) return
 
-    const onScroll = () => {
+    let frame = 0
+    const update = () => {
+      frame = 0
       const max = el.scrollWidth - el.clientWidth
-      setProgress(max > 0 ? (Math.abs(el.scrollLeft) / max) * 100 : 0)
+      const progress = max > 0 ? Math.abs(el.scrollLeft) / max : 0
+      bar.style.setProperty('--rail-progress', String(Math.max(progress, 0.08)))
     }
-    onScroll()
-    el.addEventListener('scroll', onScroll, { passive: true })
-    return () => el.removeEventListener('scroll', onScroll)
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    schedule()
+    el.addEventListener('scroll', schedule, { passive: true })
+    return () => {
+      cancelAnimationFrame(frame)
+      el.removeEventListener('scroll', schedule)
+    }
   }, [items.length])
 
   const scrollBy = (dir: -1 | 1) => {
@@ -36,7 +49,7 @@ export function DropRail() {
     const direction = document.documentElement.dir === 'rtl' ? -1 : 1
     el.scrollBy({
       left: dir * direction * el.clientWidth * 0.72,
-      behavior: 'smooth',
+      behavior: scrollBehavior(),
     })
   }
 
@@ -52,7 +65,7 @@ export function DropRail() {
             <button
               type="button"
               className="drop-rail-nav"
-              aria-label={t('home.dropPrev', { defaultValue: 'Précédent' })}
+              aria-label={t('home.dropPrev')}
               aria-controls="drop-rail-products"
               onClick={() => scrollBy(-1)}
             >
@@ -61,7 +74,7 @@ export function DropRail() {
             <button
               type="button"
               className="drop-rail-nav"
-              aria-label={t('home.dropNext', { defaultValue: 'Suivant' })}
+              aria-label={t('home.dropNext')}
               aria-controls="drop-rail-products"
               onClick={() => scrollBy(1)}
             >
@@ -91,7 +104,7 @@ export function DropRail() {
 
         {items.map((product, i) => {
           const href = lp(`/${product.genre}/${product.type}/${product.slug}`)
-          const price = product.prixPromo ?? product.prix
+          const price = effectivePrice(product)
           return (
             <Link
               key={product._id}
@@ -135,10 +148,7 @@ export function DropRail() {
       </div>
 
       <div className="drop-rail-progress" aria-hidden="true">
-        <div
-          className="drop-rail-progress-bar"
-          style={{ width: `${Math.max(progress, 8)}%` }}
-        />
+        <div ref={barRef} className="drop-rail-progress-bar" />
       </div>
     </section>
   )

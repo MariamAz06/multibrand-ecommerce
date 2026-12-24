@@ -84,17 +84,23 @@ export class LoyaltyService {
     points: number,
     type: 'earn' | 'refund' | 'adjust',
     numero?: string,
+    session?: ClientSession,
   ) {
     if (points === 0) return;
     await this.userModel
       .updateOne(
-        { _id: new Types.ObjectId(userId) },
+        {
+          _id: new Types.ObjectId(userId),
+          // Un débit (points < 0) ne peut jamais rendre le solde négatif.
+          ...(points < 0 ? { pointsFidelite: { $gte: -points } } : {}),
+        },
         {
           $inc: { pointsFidelite: points },
           $push: {
             fideliteHistorique: { delta: points, type, numero, at: new Date() },
           },
         },
+        { session },
       )
       .exec();
   }

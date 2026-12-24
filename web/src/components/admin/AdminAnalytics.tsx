@@ -194,7 +194,7 @@ export function AdminAnalytics() {
             {t('adminPlus.loyaltyUsed')}
           </h3>
           <p className="mt-2 text-sm">
-            {data.fidelite.pointsUtilises} pts · {formatPrice(data.fidelite.remiseTotale)}
+            {t('adminPlus.userPoints', { n: data.fidelite.pointsUtilises })} · {formatPrice(data.fidelite.remiseTotale)}
           </p>
         </section>
 

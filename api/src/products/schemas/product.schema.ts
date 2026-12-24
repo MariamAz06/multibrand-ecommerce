@@ -88,6 +88,10 @@ export class Product {
   @Prop({ type: Boolean, default: true })
   actif!: boolean;
 
+  /** Dénormalisé depuis la marque : un produit d'une marque désactivée est masqué du catalogue. */
+  @Prop({ type: Boolean, default: true })
+  brandActif!: boolean;
+
   @Prop({ type: Number, default: 0, min: 0 })
   popularite!: number;
 

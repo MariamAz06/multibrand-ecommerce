@@ -1,10 +1,14 @@
 import { useEffect, useId, useRef, useState, type TouchEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { colorLabel } from '../lib/catalogLabels'
 import { Link } from 'react-router-dom'
 import { useLocalePath } from '../hooks/useLocalePath'
+import { apiErrorMessage } from '../lib/apiErrors'
 import { formatPrice } from '../lib/format'
-import { calcShipping, SHIPPING_FREE_THRESHOLD } from '../lib/shipping'
+import { calcShipping } from '../lib/shipping'
 import { useCartStore } from '../store/cartStore'
+import { CartLineControls } from './CartLineControls'
+import { FreeShippingProgress } from './FreeShippingProgress'
 import { Icon } from './Icon'
 import { SmartImage } from './SmartImage'
 
@@ -19,23 +23,12 @@ export function CartDrawer() {
     () => sessionStorage.getItem('pourl_coupon') ?? '',
   )
   const [couponSaved, setCouponSaved] = useState(false)
-  const {
-    items,
-    drawerOpen,
-    closeDrawer,
-    updateQty,
-    removeItem,
-    sousTotal,
-  } = useCartStore()
+  const { items, drawerOpen, closeDrawer, sousTotal, addError } = useCartStore()
 
   const sub = sousTotal()
   const hasItems = items.length > 0
   const shipping = hasItems ? calcShipping(sub) : 0
   const total = sub + shipping
-  const progress = Math.min(
-    100,
-    Math.round((sub / SHIPPING_FREE_THRESHOLD) * 100),
-  )
 
   useEffect(() => {
     if (!drawerOpen) return
@@ -138,6 +131,9 @@ export function CartDrawer() {
         </div>
 
         <div className="cart-drawer-body">
+          <p className="cart-line-error cart-drawer-alert" role="alert">
+            {addError ? apiErrorMessage(addError, t, 'product.addError') : null}
+          </p>
           {!hasItems ? (
             <div className="cart-drawer-empty">
               <div className="empty-panel-icon" aria-hidden="true">
@@ -167,49 +163,21 @@ export function CartDrawer() {
                     height={90}
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="font-display text-sm font-semibold leading-snug">
+                    <Link
+                      to={lp(`/${item.genre}/${item.type}/${item.slug}`)}
+                      className="font-display text-sm font-semibold leading-snug"
+                      onClick={closeDrawer}
+                    >
                       {item.titre}
-                    </p>
+                    </Link>
                     <p className="text-xs text-soft">
-                      {item.taille} · {item.couleur}
+                      {item.taille} · {colorLabel(t, item.couleur)}
                     </p>
                     <p className="mt-1 text-sm font-semibold">
                       {formatPrice(item.prix * item.quantite)}
                     </p>
-                    <div className="mt-2 flex items-center gap-2">
-                      <button
-                        type="button"
-                        className="qty-btn"
-                        aria-label="−"
-                        onClick={() =>
-                          void updateQty(
-                            item.id,
-                            Math.max(1, item.quantite - 1),
-                          )
-                        }
-                      >
-                        <Icon name="minus" size={12} />
-                      </button>
-                      <span className="text-sm tabular-nums">
-                        {item.quantite}
-                      </span>
-                      <button
-                        type="button"
-                        className="qty-btn"
-                        aria-label="+"
-                        onClick={() =>
-                          void updateQty(item.id, item.quantite + 1)
-                        }
-                      >
-                        <Icon name="plus" size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        className="ms-auto text-xs text-soft underline min-h-11"
-                        onClick={() => void removeItem(item.id)}
-                      >
-                        {t('cart.remove')}
-                      </button>
+                    <div className="mt-2">
+                      <CartLineControls item={item} />
                     </div>
                   </div>
                 </li>
@@ -225,6 +193,7 @@ export function CartDrawer() {
               onSubmit={(e) => {
                 e.preventDefault()
                 const code = coupon.trim().toUpperCase()
+                setCoupon(code)
                 if (code) sessionStorage.setItem('pourl_coupon', code)
                 else sessionStorage.removeItem('pourl_coupon')
                 setCouponSaved(true)
@@ -235,12 +204,13 @@ export function CartDrawer() {
                 type="text"
                 className="field-input text-sm"
                 placeholder={t('checkout.coupon')}
+                aria-label={t('checkout.coupon')}
                 value={coupon}
                 onChange={(e) => setCoupon(e.target.value)}
                 autoComplete="off"
               />
               <button type="submit" className="btn-outline btn-sm">
-                {t('filters.apply', { defaultValue: 'OK' })}
+                {t('quote.apply')}
               </button>
             </form>
             {couponSaved ? (
@@ -248,30 +218,7 @@ export function CartDrawer() {
                 {t('checkout.couponHint')}
               </p>
             ) : null}
-            <p className="cart-drawer-shipping-estimate text-xs text-soft mb-2">
-              {shipping === 0
-                ? t('cart.shippingFree')
-                : t('cart.shippingHint', {
-                    amount: formatPrice(SHIPPING_FREE_THRESHOLD),
-                  })}{' '}
-              · {t('cart.shipping')}:{' '}
-              {shipping === 0
-                ? t('cart.shippingFree')
-                : formatPrice(shipping)}
-            </p>
-            <div className="shipping-progress">
-              <div
-                className="shipping-progress-bar"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-            <p className="mt-2 text-xs text-soft">
-              {shipping === 0
-                ? t('cart.shippingFree')
-                : t('cart.shippingHint', {
-                    amount: formatPrice(SHIPPING_FREE_THRESHOLD),
-                  })}
-            </p>
+            <FreeShippingProgress amount={sub} />
             <div className="mt-3 flex justify-between text-sm">
               <span className="text-soft">{t('cart.subtotal')}</span>
               <span className="font-semibold">{formatPrice(sub)}</span>
@@ -281,7 +228,7 @@ export function CartDrawer() {
               <span className="font-semibold">
                 {shipping === 0
                   ? t('cart.shippingFree')
-                  : formatPrice(shipping)}
+                  : t('checkout.shippingFrom', { amount: formatPrice(shipping) })}
               </span>
             </div>
             <div className="cart-summary-total">

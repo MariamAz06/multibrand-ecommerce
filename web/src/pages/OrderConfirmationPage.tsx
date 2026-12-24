@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { colorLabel } from '../lib/catalogLabels'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { OrderTracking } from '../components/OrderTracking'
@@ -7,8 +8,15 @@ import { PageLoader } from '../components/PageLoader'
 import { PageMasthead } from '../components/PageMasthead'
 import { Reveal } from '../components/Reveal'
 import { useLocalePath } from '../hooks/useLocalePath'
-import { fetchOrder, simulatePayment } from '../lib/api'
+import { fetchMyOrder, fetchOrder, simulatePayment } from '../lib/api'
+import { apiErrorMessage } from '../lib/apiErrors'
 import { formatPrice } from '../lib/format'
+import { useAuthStore } from '../store/authStore'
+
+/** Le paiement en ligne est simulé : le bouton n'existe qu'en dev ou si la démo l'autorise. */
+const PAYMENT_STUB_ENABLED =
+  !import.meta.env.PROD ||
+  (import.meta.env.VITE_ENABLE_PAYMENT_STUB as string | undefined) === 'true'
 
 export default function OrderConfirmationPage() {
   const { t } = useTranslation()
@@ -17,20 +25,29 @@ export default function OrderConfirmationPage() {
   const { numero } = useParams<{ numero: string }>()
   const [params] = useSearchParams()
   const telephone = params.get('tel') ?? ''
+  const user = useAuthStore((s) => s.user)
+  const hydrated = useAuthStore((s) => s.hydrated)
+  // Un client connecté retrouve sa commande sans téléphone dans l'URL
+  const canLoad = Boolean(numero && (telephone || user))
+  const waitingForSession = Boolean(numero && !telephone && !hydrated)
 
   const { data: order, isPending, isError, error } = useQuery({
-    queryKey: ['order', numero, telephone],
-    queryFn: () => fetchOrder(numero!, telephone),
-    enabled: Boolean(numero && telephone),
+    queryKey: ['order', numero, telephone || (user ? 'mine' : '')],
+    queryFn: () =>
+      telephone ? fetchOrder(numero!, telephone) : fetchMyOrder(numero!),
+    enabled: canLoad,
   })
 
   const payMut = useMutation({
-    mutationFn: () => simulatePayment(numero!),
-    onSuccess: () =>
-      void qc.invalidateQueries({ queryKey: ['order', numero, telephone] }),
+    mutationFn: () => simulatePayment(numero!, telephone || undefined),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['order', numero] }),
   })
 
-  if (!numero || !telephone) {
+  if (waitingForSession) {
+    return <PageLoader />
+  }
+
+  if (!canLoad) {
     return (
       <section className="page-shell animate-fade">
         <PageMasthead title={t('order.title')} />
@@ -51,9 +68,7 @@ export default function OrderConfirmationPage() {
     return (
       <section className="page-shell animate-fade">
         <PageMasthead title={t('order.title')} />
-        <p className="error-state">
-          {error instanceof Error ? error.message : t('order.error')}
-        </p>
+        <p className="error-state">{apiErrorMessage(error, t, 'order.error')}</p>
         <Link to={lp('/')} className="btn-primary mt-6 inline-flex btn-icon btn-liquid">
           <Icon name="arrowLeft" size={16} />
           {t('notFound.cta')}
@@ -93,7 +108,7 @@ export default function OrderConfirmationPage() {
                 <span>
                   {item.titre}
                   <span className="block text-soft">
-                    {item.taille} · {item.couleur} ×{item.quantite}
+                    {item.taille} · {colorLabel(t, item.couleur)} ×{item.quantite}
                   </span>
                 </span>
                 <span className="font-semibold">
@@ -137,19 +152,28 @@ export default function OrderConfirmationPage() {
               </dd>
             </div>
           </dl>
-          {order.paiement === 'online' && order.paiementStatut === 'pending' && (
-            <button
-              type="button"
-              className="btn-primary mt-4 w-full btn-icon btn-liquid"
-              disabled={payMut.isPending}
-              onClick={() => payMut.mutate()}
-            >
-              <Icon name="shield" size={16} />
-              {payMut.isPending
-                ? t('checkout.placing')
-                : t('checkout.simulatePay')}
-            </button>
-          )}
+          {PAYMENT_STUB_ENABLED &&
+            order.paiement === 'online' &&
+            order.paiementStatut === 'pending' && (
+              <>
+                <button
+                  type="button"
+                  className="btn-primary mt-4 w-full btn-icon btn-liquid"
+                  disabled={payMut.isPending}
+                  onClick={() => payMut.mutate()}
+                >
+                  <Icon name="shield" size={16} />
+                  {payMut.isPending
+                    ? t('checkout.placing')
+                    : t('checkout.simulatePay')}
+                </button>
+                {payMut.isError && (
+                  <p className="field-error mt-2" role="alert">
+                    {apiErrorMessage(payMut.error, t, 'order.error')}
+                  </p>
+                )}
+              </>
+            )}
           <div className="mt-4 space-y-2 border-t border-[var(--color-line)] pt-4 text-sm">
             <div className="flex justify-between">
               <span className="text-soft">{t('cart.subtotal')}</span>
@@ -192,7 +216,7 @@ export default function OrderConfirmationPage() {
           order={order}
           guestPhone={telephone}
           onChanged={() => {
-            void qc.invalidateQueries({ queryKey: ['order', numero, telephone] })
+            void qc.invalidateQueries({ queryKey: ['order', numero] })
             void qc.invalidateQueries({ queryKey: ['my-orders'] })
           }}
         />

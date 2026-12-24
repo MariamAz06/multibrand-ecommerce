@@ -7,6 +7,8 @@ services:
     startCommand: node dist/main.js
     healthCheckPath: /health
     envVars:
+      - key: NODE_ENV
+        value: production
       - key: MONGODB_URI
         sync: false
       - key: JWT_SECRET
@@ -25,6 +27,11 @@ services:
         sync: false
       - key: MAIL_FROM
         sync: false
+      # Paiement en ligne simulé (démo) : à retirer dès qu'un vrai prestataire est branché.
+      - key: ENABLE_PAYMENT_STUB
+        value: "true"
+      - key: PAYMENT_WEBHOOK_SECRET
+        generateValue: true
 
   - type: web
     name: boutique-web
@@ -35,6 +42,8 @@ services:
     envVars:
       - key: VITE_API_URL
         sync: false
+      - key: VITE_ENABLE_PAYMENT_STUB
+        value: "true"
     routes:
       - type: rewrite
         source: /*

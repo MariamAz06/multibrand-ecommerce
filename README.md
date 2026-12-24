@@ -96,7 +96,7 @@ projet/
 │   ├── src/
 │   │   ├── App.tsx               # Routes (lazy loading) préfixées par /:lang
 │   │   ├── pages/                # Home, Category, Product, Brands, Brand, Cart, Checkout, Account, Admin…
-│   │   ├── components/           # Header, MegaMenu, ProductCard, CartDrawer, ui/ (kit de composants), admin/
+│   │   ├── components/           # Header, ProductCard, CartDrawer, ui/ (kit de composants), admin/
 │   │   ├── hooks/                # useProducts, useLocalePath, useRecentlyViewed…
 │   │   ├── lib/                  # api.ts (client HTTP), format, shipping, seo, session, theme…
 │   │   ├── store/                # Zustand : authStore, cartStore
@@ -322,7 +322,7 @@ sous-total  →  − coupon  →  − points fidélité  →  + livraison  =  to
 
 ### Commandes
 
-- Numéro : `BTQ-AAAAMMJJ-NNNN` (compteur journalier)
+- Numéro : `BTQ-AAAAMMJJ-NNNN`, séquence atomique par jour dans la collection `counters` (`_id: "orders:AAAAMMJJ"`, `$inc` dans la transaction de création, qui est rejouée automatiquement en cas de conflit d'écriture)
 - Statuts : `en_attente` → `confirmee` → `expediee` → `livree`, ou `annulee`
 - Création **transactionnelle** : décrément atomique du stock par SKU (échec `OUT_OF_STOCK` si insuffisant), incrément de `popularite`, débit des points, usage du coupon
 - Annulation client : depuis `en_attente` ou `confirmee`. Annulation admin : aussi depuis `expediee`. Une commande annulée ne peut plus changer de statut.
@@ -417,8 +417,8 @@ Légende : 🔓 public · 🔐 utilisateur connecté · 👤 connecté optionnel
 | Méthode | Route | Description |
 | --- | --- | --- |
 | GET | `/payments/checkout/:numero` | Infos de paiement (`provider: "stub"`, montant, devise TND) |
-| POST | `/payments/webhook` | Reçoit `{ numero, status: "paid" \| "failed", ref? }` |
-| POST | `/payments/simulate/:numero` | Simule un paiement réussi (démo) |
+| POST | `/payments/webhook` | Reçoit `{ numero, status: "paid" \| "failed", ref? }` — en-tête `x-webhook-secret` requis |
+| POST | `/payments/simulate/:numero?telephone=` | Simule un paiement réussi (démo) — propriétaire de la commande uniquement |
 
 ### Compte (`/users/me`, 🔐)
 
@@ -442,6 +442,7 @@ Légende : 🔓 public · 🔐 utilisateur connecté · 👤 connecté optionnel
 | PATCH | `/admin/orders/:numero/status` | Changer le statut (note, transporteur, suivi) |
 | GET / POST | `/admin/products` | Lister / créer |
 | PATCH / DELETE | `/admin/products/:id` | Modifier / supprimer |
+| PATCH | `/admin/products/:id/variants/:sku/stock` | Réapprovisionner / corriger le stock d'une variante (`{ delta }` ou `{ stock }`, atomique) |
 | GET / POST | `/admin/brands` | Lister / créer |
 | PATCH / DELETE | `/admin/brands/:id` | Modifier / supprimer |
 | GET / POST | `/admin/coupons` | Lister / créer |
@@ -621,13 +622,14 @@ Déjà en place :
 
 À traiter avant une vraie mise en production :
 
-- **Paiement en ligne = stub** : `POST /payments/simulate/:numero` et `POST /payments/webhook` ne sont **pas authentifiés**. Quiconque connaît un numéro de commande peut la marquer comme payée. Intégrer un vrai prestataire (Konnect, Paymee, Flouci…), vérifier la signature des webhooks et désactiver `simulate` en production.
+- **Paiement en ligne = stub** : le webhook exige l'en-tête `x-webhook-secret` (`PAYMENT_WEBHOOK_SECRET`, refusé en production s'il n'est pas défini) et `POST /payments/simulate/:numero` n'est réservé qu'au propriétaire de la commande (compte connecté ou `?telephone=`), et désactivé en production sauf `ENABLE_PAYMENT_STUB=true` (activé dans `render.yaml` pour la démo). Intégrer un vrai prestataire (Konnect, Paymee, Flouci…) et vérifier la signature de ses webhooks avant une vraie mise en production.
 - **Pas de rate limiting** sur l'API (notamment `/auth/login`, `/auth/forgot-password`).
-- **Cookie `SameSite=Lax`** : voir la section déploiement pour le cas front et API sur domaines différents.
+- **Cookie d'authentification** : `SameSite=None; Secure` en production (front et API sur des domaines Render différents), `Lax` en développement.
 - **Frais de livraison dupliqués** entre `api` et `web` : l'API fait foi, le front ne sert qu'à l'affichage.
 - **CI** limitée au frontend ; pas de tests e2e Playwright en CI.
-- **Seed destructif** pour le catalogue (voir plus haut).
-- **Numéro de commande** basé sur un comptage journalier : en cas de très forte concurrence, une collision est possible (index unique : la création échouerait).
+- **Seed** : relançable (upsert par slug, stock et compteurs conservés) ; `npm run seed -- --reset` repart d'un catalogue vierge, et le script refuse de tourner avec `NODE_ENV=production` sans `SEED_FORCE=true`.
+- **Index texte de recherche** : il couvre `titre.fr`, `titre.en`, `brandNom.fr` et `tags` ; l'arabe et les noms de marque en/ar passent par la recherche de secours par préfixe. Étendre l'index nécessite de le recréer (`syncIndexes`).
+- **Produits d'une marque désactivée** : masqués du catalogue via le champ dénormalisé `brandActif` (anciens produits sans champ = visibles).
 - Le fichier `api/README.md` est le gabarit NestJS par défaut ; les dossiers `api/.agents` et `api/.claude` contiennent des skills d'assistance IA et ne font pas partie de l'application.
 
 ---

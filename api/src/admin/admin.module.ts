@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Brand, BrandSchema } from '../brands/schemas/brand.schema.js';
+import { Cart, CartSchema } from '../cart/schemas/cart.schema.js';
 import { CouponsModule } from '../coupons/coupons.module.js';
 import { LoyaltyModule } from '../loyalty/loyalty.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
@@ -19,6 +20,7 @@ import { AdminService } from './admin.service.js';
       { name: Brand.name, schema: BrandSchema },
       { name: User.name, schema: UserSchema },
       { name: Order.name, schema: OrderSchema },
+      { name: Cart.name, schema: CartSchema },
     ]),
     OrdersModule,
     CouponsModule,

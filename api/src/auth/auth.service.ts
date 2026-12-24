@@ -8,9 +8,11 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'node:crypto';
+import { type CookieOptions } from 'express';
 import { type Model } from 'mongoose';
 import { CartService } from '../cart/cart.service.js';
 import { parseLocale } from '../common/locale.js';
+import { normalizeTunisianPhone } from '../common/phone.js';
 import { MailService } from '../mail/mail.service.js';
 import { User, type UserDocument } from '../users/schemas/user.schema.js';
 import type {
@@ -37,11 +39,14 @@ export class AuthService {
     return COOKIE_NAME;
   }
 
-  cookieOptions() {
+  cookieOptions(): CookieOptions {
+    const isProd = process.env.NODE_ENV === 'production';
     return {
       httpOnly: true,
-      sameSite: 'lax' as const,
-      secure: process.env.NODE_ENV === 'production',
+      // En production HTTPS (ex. Render front/API sur sous-domaines distincts),
+      // SameSite=None + Secure permet l'envoi du cookie avec credentials: 'include'.
+      sameSite: isProd ? 'none' : 'lax',
+      secure: isProd,
       maxAge: COOKIE_MAX_AGE_MS,
       path: '/',
     };
@@ -58,13 +63,28 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(dto.password, 10);
-    const user = await this.userModel.create({
-      email,
-      passwordHash,
-      nom: dto.nom.trim(),
-      telephone: dto.telephone?.trim(),
-      role: 'client',
-    });
+    const phone = dto.telephone?.trim()
+      ? normalizeTunisianPhone(dto.telephone)
+      : undefined;
+
+    let user: UserDocument;
+    try {
+      user = await this.userModel.create({
+        email,
+        passwordHash,
+        nom: dto.nom.trim(),
+        telephone: phone,
+        role: 'client',
+      });
+    } catch (err) {
+      if ((err as { code?: number })?.code === 11000) {
+        throw new ConflictException({
+          code: 'EMAIL_TAKEN',
+          message: 'Cet email est déjà utilisé',
+        });
+      }
+      throw err;
+    }
 
     if (sessionId) {
       await this.cartService.mergeSessionToUser(sessionId, String(user._id));
@@ -115,12 +135,15 @@ export class AuthService {
       });
     }
     if (dto.nom !== undefined) user.nom = dto.nom.trim();
-    if (dto.telephone !== undefined) user.telephone = dto.telephone.trim();
+    if (dto.telephone !== undefined) {
+      const cleaned = dto.telephone.trim();
+      user.telephone = cleaned ? normalizeTunisianPhone(cleaned) : undefined;
+    }
     await user.save();
     return this.toPublic(user);
   }
 
-  /** Always returns ok (no email enumeration). In non-prod, also returns token. */
+  /** Réponse constante (pas d'énumération d'emails). Token de dev exposé uniquement en dev local sans SMTP. */
   async forgotPassword(dto: ForgotPasswordDto) {
     const email = dto.email.toLowerCase().trim();
     const user = await this.userModel.findOne({ email }).exec();
@@ -128,7 +151,7 @@ export class AuthService {
       ok: true as const,
       message: 'Si un compte existe, un lien de réinitialisation a été généré.',
     };
-    if (!user) return base;
+    if (!user || user.actif === false) return base;
 
     const token = randomBytes(32).toString('hex');
     user.resetTokenHash = createHash('sha256').update(token).digest('hex');
@@ -142,7 +165,10 @@ export class AuthService {
       { token },
     );
 
-    if (process.env.NODE_ENV === 'production') {
+    const isProdOrHosted =
+      process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER);
+    const exposeDevToken = !isProdOrHosted && !process.env.SMTP_HOST?.trim();
+    if (!exposeDevToken) {
       return base;
     }
     return { ...base, devResetToken: token };
@@ -157,7 +183,7 @@ export class AuthService {
       })
       .exec();
 
-    if (!user) {
+    if (!user || user.actif === false) {
       throw new BadRequestException({
         code: 'RESET_INVALID',
         message: 'Lien de réinitialisation invalide ou expiré',

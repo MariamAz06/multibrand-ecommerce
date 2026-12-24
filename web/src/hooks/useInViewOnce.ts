@@ -1,16 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { prefersReducedMotion } from "../lib/motion";
 
 type Options = {
   rootMargin?: string;
   threshold?: number;
 };
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
 
 /** IntersectionObserver gate — respects prefers-reduced-motion. */
 export function useInViewOnce<T extends Element>(options: Options = {}) {

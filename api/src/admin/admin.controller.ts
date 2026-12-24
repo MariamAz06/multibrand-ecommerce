@@ -23,6 +23,7 @@ import {
 import type { UserDocument } from '../users/schemas/user.schema.js';
 import { AdminService } from './admin.service.js';
 import {
+  AdjustVariantStockDto,
   CreateBrandDto,
   CreateCouponDto,
   CreateProductAdminDto,
@@ -55,7 +56,10 @@ function parseOrderFilter(q: Record<string, string | undefined>): OrderListFilte
     filter.to = d;
   }
   if (q.q) filter.q = q.q;
-  if (q.limit) filter.limit = Number(q.limit) || undefined;
+  if (q.limit) {
+    const n = Math.trunc(Number(q.limit));
+    filter.limit = Number.isFinite(n) && n > 0 ? Math.min(n, 2000) : undefined;
+  }
   return filter;
 }
 
@@ -74,13 +78,19 @@ export class AdminController {
 
   @Get('dashboard/advanced')
   dashboardAdvanced(@Query('days') days?: string) {
-    return this.adminService.dashboardAdvanced(days ? Number(days) : undefined);
+    const n = days ? Number(days) : undefined;
+    return this.adminService.dashboardAdvanced(
+      n !== undefined && Number.isFinite(n) ? n : undefined,
+    );
   }
 
   @Get('stock-alerts')
   stockAlerts(@Query('seuil') seuil?: string) {
+    const n = seuil !== undefined && seuil !== '' ? Number(seuil) : undefined;
     return this.adminService.stockOverview(
-      seuil !== undefined && seuil !== '' ? Number(seuil) : undefined,
+      n !== undefined && Number.isFinite(n)
+        ? Math.min(Math.max(Math.trunc(n), 0), 1000)
+        : undefined,
     );
   }
 
@@ -124,6 +134,16 @@ export class AdminController {
     @Body() dto: UpdateProductAdminDto,
   ) {
     return this.adminService.updateProduct(id, dto);
+  }
+
+  /** Réapprovisionnement / correction atomique du stock d'une variante */
+  @Patch('products/:id/variants/:sku/stock')
+  adjustVariantStock(
+    @Param('id') id: string,
+    @Param('sku') sku: string,
+    @Body() dto: AdjustVariantStockDto,
+  ) {
+    return this.adminService.adjustVariantStock(id, sku, dto);
   }
 
   @Delete('products/:id')
@@ -186,7 +206,7 @@ export class AdminController {
     return this.adminService.listUsers({
       q,
       role,
-      limit: limit ? Number(limit) : undefined,
+      limit: limit && Number.isFinite(Number(limit)) ? Number(limit) : undefined,
     });
   }
 

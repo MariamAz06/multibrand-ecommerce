@@ -11,8 +11,5 @@ export const BRAND = {
   },
 } as const
 
-export const GENRE_ACCENT = {
-  femme: 'var(--color-accent-orange)',
-  homme: 'var(--color-accent-blue)',
-  enfant: 'var(--color-accent-yellow)',
-} as const
+/** Variantes générées de /brand/logo-light.png (scripts/optimize-images.mjs) */
+export const BRAND_LOGO_WIDTHS = [224, 448, 800] as const

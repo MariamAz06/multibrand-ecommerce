@@ -3,6 +3,8 @@ import { useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate } from 'react-router-dom'
 import { Icon, type IconName } from '../components/Icon'
+import { Picture } from '../components/Picture'
+import { BRAND_LOGO_WIDTHS } from '../lib/brand'
 import { AdminAnalytics } from '../components/admin/AdminAnalytics'
 import { AdminBrands } from '../components/admin/AdminBrands'
 import { AdminCouponList } from '../components/admin/AdminCouponList'
@@ -12,6 +14,7 @@ import { AdminUsers } from '../components/admin/AdminUsers'
 import { PageLoader } from '../components/PageLoader'
 import { useLocalePath } from '../hooks/useLocalePath'
 import {
+  adjustAdminVariantStock,
   createAdminCoupon,
   createAdminProduct,
   deleteAdminProduct,
@@ -24,7 +27,14 @@ import {
   patchAdminProduct,
   updateAdminOrderStatus,
 } from '../lib/api'
-import { formatPrice } from '../lib/format'
+import { adminErrorMessage } from '../lib/apiErrors'
+import { formatDate, formatDateTime, formatPrice } from '../lib/format'
+import {
+  compressImageFile,
+  ImageCompressFailure,
+} from '../lib/imageCompress'
+import { effectivePrice } from '../lib/price'
+import { slugify, slugifyTyping, SLUG_PATTERN } from '../lib/slug'
 import { useAuthStore } from '../store/authStore'
 import type {
   AdminProduct,
@@ -64,13 +74,11 @@ function emptyLocalized(fr = ''): LocalizedText {
   return { fr, en: fr, ar: fr }
 }
 
-function slugify(input: string): string {
-  return input
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
+const MAX_PRODUCT_IMAGES = 10
+const MAX_STOCK = 100_000
+
+function isPositiveInt(n: number): boolean {
+  return Number.isInteger(n) && n >= 1
 }
 
 export default function AdminPage() {
@@ -105,6 +113,8 @@ export default function AdminPage() {
 
   const [prodTitre, setProdTitre] = useState('')
   const [prodSlug, setProdSlug] = useState('')
+  // Tant que l'admin n'a pas touché au slug, il suit le titre ; ensuite on ne l'écrase plus
+  const [prodSlugTouched, setProdSlugTouched] = useState(false)
   const [prodDesc, setProdDesc] = useState('')
   const [prodBrand, setProdBrand] = useState('')
   const [prodGenre, setProdGenre] = useState<(typeof GENRES)[number]>('femme')
@@ -131,9 +141,11 @@ export default function AdminPage() {
     queryFn: fetchAdminDashboard,
     enabled: user?.role === 'admin',
   })
+  // Toujours toutes les commandes : le filtre de statut est appliqué côté client,
+  // sinon la vue d'ensemble (à expédier, dernières commandes) dépendrait du filtre de l'onglet Commandes
   const orders = useQuery({
-    queryKey: ['admin-orders', orderFilter],
-    queryFn: () => fetchAdminOrders(orderFilter || undefined),
+    queryKey: ['admin-orders'],
+    queryFn: () => fetchAdminOrders(),
     enabled: user?.role === 'admin',
   })
   const products = useQuery({
@@ -159,17 +171,19 @@ export default function AdminPage() {
 
   const filteredOrders = useMemo(() => {
     const search = orderSearch.trim().toLocaleLowerCase()
-    const list = (orders.data ?? []).filter((order) =>
-      [order.numero, order.invite.nom, order.invite.telephone]
-        .join(' ')
-        .toLocaleLowerCase()
-        .includes(search),
+    const list = (orders.data ?? []).filter(
+      (order) =>
+        (!orderFilter || order.statut === orderFilter) &&
+        [order.numero, order.invite.nom, order.invite.telephone]
+          .join(' ')
+          .toLocaleLowerCase()
+          .includes(search),
     )
     return list.sort((a, b) => {
       if (orderSort === 'total') return b.total - a.total
       return (b.createdAt ?? '').localeCompare(a.createdAt ?? '')
     })
-  }, [orders.data, orderSearch, orderSort])
+  }, [orders.data, orderSearch, orderSort, orderFilter])
 
   const visibleOrders = filteredOrders.slice(
     (orderPage - 1) * PAGE_SIZE,
@@ -186,7 +200,7 @@ export default function AdminPage() {
         .includes(search),
     )
     return list.sort((a, b) => {
-      if (productSort === 'price') return a.prix - b.prix
+      if (productSort === 'price') return effectivePrice(a) - effectivePrice(b)
       if (productSort === 'name') {
         return localizedFr(a.titre).localeCompare(localizedFr(b.titre))
       }
@@ -232,7 +246,7 @@ export default function AdminPage() {
       setStatusNote('')
       setMsg(t('admin.statusUpdated'))
     },
-    onError: (err: Error) => setMsg(err.message),
+    onError: (err: unknown) => setMsg(adminErrorMessage(err, t)),
   })
 
   const productMut = useMutation({
@@ -245,10 +259,36 @@ export default function AdminPage() {
     }) => patchAdminProduct(id, body),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['admin-products'] })
+      void qc.invalidateQueries({ queryKey: ['admin-dash'] })
+      setMsg(t('admin.productUpdated'))
+    },
+    onError: (err: unknown) => setMsg(adminErrorMessage(err, t)),
+  })
+
+  // Prix/promo via PATCH produit, stock via l'endpoint atomique (n'écrase pas les ventes concurrentes)
+  const saveEditMut = useMutation({
+    mutationFn: async (input: {
+      id: string
+      body: Parameters<typeof patchAdminProduct>[1]
+      stock?: { sku: string; value: number }
+    }) => {
+      if (Object.keys(input.body).length > 0) {
+        await patchAdminProduct(input.id, input.body)
+      }
+      if (input.stock) {
+        await adjustAdminVariantStock(input.id, input.stock.sku, {
+          stock: input.stock.value,
+        })
+      }
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['admin-products'] })
+      void qc.invalidateQueries({ queryKey: ['admin-stock'] })
+      void qc.invalidateQueries({ queryKey: ['admin-dash'] })
       setMsg(t('admin.productUpdated'))
       setEditId(null)
     },
-    onError: (err: Error) => setMsg(err.message),
+    onError: (err: unknown) => setMsg(adminErrorMessage(err, t)),
   })
 
   const deleteProdMut = useMutation({
@@ -260,7 +300,7 @@ export default function AdminPage() {
       setMsg(t('adminPlus.productDeleted'))
       setEditId(null)
     },
-    onError: (err: Error) => setMsg(err.message),
+    onError: (err: unknown) => setMsg(adminErrorMessage(err, t)),
   })
 
   const [exporting, setExporting] = useState(false)
@@ -290,7 +330,7 @@ export default function AdminPage() {
         to: exportTo || undefined,
       })
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : String(err))
+      setMsg(adminErrorMessage(err, t))
     } finally {
       setExporting(false)
     }
@@ -300,16 +340,19 @@ export default function AdminPage() {
     mutationFn: (body: CreateAdminProductPayload) => createAdminProduct(body),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['admin-products'] })
+      void qc.invalidateQueries({ queryKey: ['admin-stock'] })
+      void qc.invalidateQueries({ queryKey: ['admin-dash'] })
       setMsg(t('admin.productCreated'))
       setProdTitre('')
       setProdSlug('')
+      setProdSlugTouched(false)
       setProdDesc('')
       setProdPromo('')
       setProdSku('')
       setProdImageUrls([])
       setShowProductForm(false)
     },
-    onError: (err: Error) => setMsg(err.message),
+    onError: (err: unknown) => setMsg(adminErrorMessage(err, t)),
   })
 
   const createCouponMut = useMutation({
@@ -320,7 +363,7 @@ export default function AdminPage() {
       setCouponCode('')
       setCouponValeur('10')
     },
-    onError: (err: Error) => setMsg(err.message),
+    onError: (err: unknown) => setMsg(adminErrorMessage(err, t)),
   })
 
   if (!hydrated) return <PageLoader />
@@ -344,24 +387,39 @@ export default function AdminPage() {
     e.preventDefault()
     setMsg(null)
     const titre = prodTitre.trim()
-    const slug = (prodSlug || slugify(titre)).trim()
-    const brandId = prodBrand || brands.data?.[0]?._id
+    const slug = slugify(prodSlug || titre)
+    const brandId = prodBrand
     if (!titre || !slug || !brandId || prodImageUrls.length === 0) {
       setMsg(t('admin.formIncomplete'))
       return
     }
+    if (!SLUG_PATTERN.test(slug) || slug.length < 2) {
+      setMsg(t('admin.slugInvalid'))
+      return
+    }
     const prix = Number(prodPrix)
-    const sku =
-      prodSku.trim() ||
-      `${slugify(titre)}-${prodTaille}-${slugify(prodCouleur)}`.toUpperCase()
-    const variantes: ProductVariant[] = [
-      {
-        taille: prodTaille.trim() || 'U',
-        couleur: prodCouleur.trim() || 'Unique',
-        stock: Math.max(0, Number(prodStock) || 0),
-        sku,
-      },
-    ]
+    if (!isPositiveInt(prix)) {
+      setMsg(t('admin.formPriceInvalid'))
+      return
+    }
+    const promo = prodPromo.trim() === '' ? undefined : Number(prodPromo)
+    if (promo !== undefined && (!isPositiveInt(promo) || promo >= prix)) {
+      setMsg(t('admin.formPromoInvalid'))
+      return
+    }
+    const stock = Number(prodStock || 0)
+    if (!Number.isInteger(stock) || stock < 0 || stock > MAX_STOCK) {
+      setMsg(t('admin.formStockInvalid'))
+      return
+    }
+    const taille = prodTaille.trim() || 'U'
+    const couleur = prodCouleur.trim() || 'Unique'
+    const sku = (
+      prodSku.trim() || `${slugify(titre)}-${slugify(taille)}-${slugify(couleur)}`
+    )
+      .toUpperCase()
+      .slice(0, 60)
+    const variantes: ProductVariant[] = [{ taille, couleur, stock, sku }]
     createProdMut.mutate({
       titre: emptyLocalized(titre),
       slug,
@@ -370,7 +428,7 @@ export default function AdminPage() {
       genre: prodGenre,
       type: prodType,
       prix,
-      prixPromo: prodPromo ? Number(prodPromo) : undefined,
+      prixPromo: promo,
       images: prodImageUrls,
       variantes,
       actif: true,
@@ -386,27 +444,43 @@ export default function AdminPage() {
     setProdImageUrls(urls)
   }
 
-  const readFiles = (files: FileList | File[]) => {
-    Array.from(files).forEach((file) => {
-      if (!file.type.startsWith('image/')) return
-      const reader = new FileReader()
-      reader.onload = () => {
-        const result = typeof reader.result === 'string' ? reader.result : ''
-        if (result) {
-          setProdImageUrls((prev) =>
-            prev.includes(result) ? prev : [...prev, result],
-          )
-        }
+  const readFiles = async (files: FileList | File[]) => {
+    setMsg(null)
+    // Sélection locale (la valeur d'état n'est pas à jour pendant la boucle async)
+    let count = prodImageUrls.length
+    for (const file of Array.from(files)) {
+      if (count >= MAX_PRODUCT_IMAGES) {
+        setMsg(t('admin.imageTooMany'))
+        break
       }
-      reader.readAsDataURL(file)
-    })
+      try {
+        const dataUrl = await compressImageFile(file)
+        count += 1
+        setProdImageUrls((prev) =>
+          prev.length >= MAX_PRODUCT_IMAGES || prev.includes(dataUrl)
+            ? prev
+            : [...prev, dataUrl],
+        )
+      } catch (err) {
+        const reason = err instanceof ImageCompressFailure ? err.reason : 'decode'
+        setMsg(
+          t(
+            reason === 'type'
+              ? 'admin.imageTypeInvalid'
+              : reason === 'size' || reason === 'tooLarge'
+                ? 'admin.imageTooBig'
+                : 'admin.imageDecode',
+          ),
+        )
+      }
+    }
   }
 
   const onDropImages = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault()
     setDropActive(false)
     if (event.dataTransfer.files?.length) {
-      readFiles(event.dataTransfer.files)
+      void readFiles(event.dataTransfer.files)
       return
     }
     const droppedUrl = (
@@ -417,42 +491,90 @@ export default function AdminPage() {
       .find((value) => /^https?:\/\//i.test(value.trim()))
       ?.trim()
     if (droppedUrl && !prodImageUrls.includes(droppedUrl)) {
+      if (prodImageUrls.length >= MAX_PRODUCT_IMAGES) {
+        setMsg(t('admin.imageTooMany'))
+        return
+      }
       setProdImageUrls((prev) => [...prev, droppedUrl])
     }
   }
 
   const onSaveEdit = (product: AdminProduct) => {
-    const body: {
-      prix?: number
-      prixPromo?: number | null
-      variantes?: AdminProduct['variantes']
-      actif?: boolean
-    } = {}
-    if (editPrix !== '') body.prix = Number(editPrix)
-    if (editPromo === '') body.prixPromo = null
-    else if (editPromo !== String(product.prixPromo ?? '')) {
-      body.prixPromo = Number(editPromo)
+    setMsg(null)
+    const body: { prix?: number; prixPromo?: number | null } = {}
+
+    const prix = editPrix === '' ? product.prix : Number(editPrix)
+    if (!isPositiveInt(prix)) {
+      setMsg(t('admin.formPriceInvalid'))
+      return
     }
+    if (prix !== product.prix) body.prix = prix
+
+    const promo = editPromo.trim() === '' ? null : Number(editPromo)
+    if (promo !== null && (!isPositiveInt(promo) || promo >= prix)) {
+      setMsg(t('admin.formPromoInvalid'))
+      return
+    }
+    const currentPromo = product.prixPromo && product.prixPromo > 0 ? product.prixPromo : null
+    if (promo !== currentPromo) body.prixPromo = promo
+
+    let stock: { sku: string; value: number } | undefined
     if (editStockSku && editStock !== '') {
-      const variantes = (product.variantes ?? []).map((v) =>
-        v.sku === editStockSku
-          ? { ...v, stock: Math.max(0, Number(editStock) || 0) }
-          : v,
-      )
-      body.variantes = variantes
+      const value = Number(editStock)
+      if (!Number.isInteger(value) || value < 0 || value > MAX_STOCK) {
+        setMsg(t('admin.formStockInvalid'))
+        return
+      }
+      const current = product.variantes?.find((v) => v.sku === editStockSku)
+      if (current && current.stock !== value) stock = { sku: editStockSku, value }
     }
-    productMut.mutate({ id: product._id, body })
+
+    if (Object.keys(body).length === 0 && !stock) {
+      setEditId(null)
+      return
+    }
+    saveEditMut.mutate({ id: product._id, body, stock })
+  }
+
+  const changeStatus = (
+    order: Order,
+    statut: string,
+    extra: { note?: string; tracking?: { transporteur?: string; suiviNumero?: string } } = {},
+  ) => {
+    if (statut === order.statut) return
+    if (
+      statut === 'annulee' &&
+      !window.confirm(t('admin.cancelOrderConfirm', { numero: order.numero }))
+    ) {
+      return
+    }
+    setMsg(null)
+    statusMut.mutate({ numero: order.numero, statut, ...extra })
   }
 
   const onCreateCoupon = (e: FormEvent) => {
     e.preventDefault()
     setMsg(null)
+    const valeur = Number(couponValeur)
+    const minSousTotal = Number(couponMin || 0)
+    const maxUses = Number(couponMax || 0)
+    const valid =
+      isPositiveInt(valeur) &&
+      (couponType !== 'percent' || valeur <= 100) &&
+      Number.isInteger(minSousTotal) &&
+      minSousTotal >= 0 &&
+      Number.isInteger(maxUses) &&
+      maxUses >= 0
+    if (!valid) {
+      setMsg(t('adminPlus.couponInvalid'))
+      return
+    }
     createCouponMut.mutate({
       code: couponCode.trim().toUpperCase(),
       type: couponType,
-      valeur: Number(couponValeur),
-      minSousTotal: Number(couponMin) || 0,
-      maxUses: Number(couponMax) || 0,
+      valeur,
+      minSousTotal,
+      maxUses,
       actif: true,
     })
   }
@@ -469,7 +591,7 @@ export default function AdminPage() {
     <div className="admin-workspace animate-fade">
       <aside className="admin-sidebar">
         <Link to={lp('/')} className="admin-sidebar-logo">
-          <img src="/brand/logo-light.png" alt={t('brand')} />
+          <Picture src="/brand/logo-light.png" widths={BRAND_LOGO_WIDTHS} sizes="8.5rem" alt={t('brand')} width={865} height={887} />
         </Link>
         <nav className="admin-sidebar-nav" aria-label={t('admin.title')}>
           {tabs.map((item) => (
@@ -692,7 +814,7 @@ export default function AdminPage() {
                             </button>
                             <span className="admin-table-secondary">
                               {o.createdAt
-                                ? new Date(o.createdAt).toLocaleDateString()
+                                ? formatDate(o.createdAt)
                                 : '—'}
                             </span>
                           </td>
@@ -730,10 +852,7 @@ export default function AdminPage() {
                                     aria-label={t('admin.changeStatus')}
                                     value={o.statut}
                                     onChange={(e) =>
-                                      statusMut.mutate({
-                                        numero: o.numero,
-                                        statut: e.target.value,
-                                      })
+                                      changeStatus(o, e.target.value)
                                     }
                                   >
                                     {STATUSES.map((status) => (
@@ -831,7 +950,7 @@ export default function AdminPage() {
                               })}
                             </p>
                             <p className="text-xs text-soft">
-                              {ev.at ? new Date(ev.at).toLocaleString() : ''}
+                              {ev.at ? formatDateTime(ev.at) : ''}
                               {ev.note ? ` — ${ev.note}` : ''}
                             </p>
                           </div>
@@ -865,9 +984,7 @@ export default function AdminPage() {
                           className="field-select w-full"
                           value={selected.statut}
                           onChange={(e) =>
-                            statusMut.mutate({
-                              numero: selected.numero,
-                              statut: e.target.value,
+                            changeStatus(selected, e.target.value, {
                               note: statusNote.trim() || undefined,
                               tracking: {
                                 transporteur: trackingValue.transporteur.trim() || undefined,
@@ -1016,7 +1133,7 @@ export default function AdminPage() {
                                 p.brandNom as unknown as LocalizedText | string,
                               ) || p.brandSlug}
                             </td>
-                            <td>{formatPrice(p.prixPromo ?? p.prix)}</td>
+                            <td>{formatPrice(effectivePrice(p))}</td>
                             <td>{stock}</td>
                             <td>
                               <span
@@ -1094,6 +1211,8 @@ export default function AdminPage() {
                           <span>{t('admin.price')}</span>
                           <input
                             type="number"
+                            min={1}
+                            step={1}
                             value={editPrix}
                             onChange={(e) => setEditPrix(e.target.value)}
                           />
@@ -1102,13 +1221,15 @@ export default function AdminPage() {
                           <span>{t('admin.promoPrice')}</span>
                           <input
                             type="number"
+                            min={1}
+                            step={1}
                             value={editPromo}
                             onChange={(e) => setEditPromo(e.target.value)}
                             placeholder="—"
                           />
                         </label>
                         <label className="field">
-                          <span>SKU</span>
+                          <span>{t('admin.sku')}</span>
                           <select
                             className="field-select"
                             value={editStockSku}
@@ -1143,6 +1264,7 @@ export default function AdminPage() {
                         <button
                           type="button"
                           className="btn-primary"
+                          disabled={saveEditMut.isPending}
                           onClick={() => onSaveEdit(product)}
                         >
                           {t('account.save')}
@@ -1216,18 +1338,22 @@ export default function AdminPage() {
                             value={prodTitre}
                             onChange={(e) => {
                               setProdTitre(e.target.value)
-                              if (!prodSlug) setProdSlug(slugify(e.target.value))
+                              if (!prodSlugTouched) {
+                                setProdSlug(slugify(e.target.value))
+                              }
                             }}
                           />
                         </label>
                         <label className="field">
-                          <span>Slug</span>
+                          <span>{t('admin.slug')}</span>
                           <input
                             required
                             value={prodSlug}
-                            onChange={(e) =>
-                              setProdSlug(slugify(e.target.value))
-                            }
+                            maxLength={120}
+                            onChange={(e) => {
+                              setProdSlugTouched(e.target.value !== '')
+                              setProdSlug(slugifyTyping(e.target.value))
+                            }}
                           />
                         </label>
                         <label className="field">
@@ -1301,7 +1427,8 @@ export default function AdminPage() {
                             <input
                               required
                               type="number"
-                              min={0}
+                              min={1}
+                              step={1}
                               value={prodPrix}
                               onChange={(e) => setProdPrix(e.target.value)}
                             />
@@ -1310,7 +1437,8 @@ export default function AdminPage() {
                             <span>{t('admin.promoPrice')}</span>
                             <input
                               type="number"
-                              min={0}
+                              min={1}
+                              step={1}
                               value={prodPromo}
                               onChange={(e) => setProdPromo(e.target.value)}
                             />
@@ -1336,16 +1464,18 @@ export default function AdminPage() {
                             <input
                               type="number"
                               min={0}
+                              max={MAX_STOCK}
+                              step={1}
                               value={prodStock}
                               onChange={(e) => setProdStock(e.target.value)}
                             />
                           </label>
                           <label className="field">
-                            <span>SKU</span>
+                            <span>{t('admin.sku')}</span>
                             <input
                               value={prodSku}
                               onChange={(e) => setProdSku(e.target.value)}
-                              placeholder="auto"
+                              placeholder={t('admin.auto')}
                             />
                           </label>
                         </div>
@@ -1379,7 +1509,7 @@ export default function AdminPage() {
                             multiple
                             className="sr-only"
                             onChange={(e) => {
-                              if (e.target.files) readFiles(e.target.files)
+                              if (e.target.files) void readFiles(e.target.files)
                               e.target.value = ''
                             }}
                           />
@@ -1490,7 +1620,9 @@ export default function AdminPage() {
                   <input
                     required
                     type="number"
-                    min={0}
+                    min={1}
+                    max={couponType === 'percent' ? 100 : undefined}
+                    step={1}
                     value={couponValeur}
                     onChange={(e) => setCouponValeur(e.target.value)}
                   />

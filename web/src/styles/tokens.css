@@ -58,6 +58,7 @@
   --color-paper: #f6f2ec;
   --color-ivory: #f6f2ec;
   --color-line: #ded8d0;
+  --color-field: #ffffff;
   --color-signal: #6e1f2c;
   --color-signal-ink: #f6f2ec;
   --color-ok: #111111;
@@ -81,6 +82,7 @@ html[data-theme='dark'] {
   --color-paper: #141210;
   --color-ivory: #1a1714;
   --color-line: #3a342e;
+  --color-field: #1f1b18;
   --color-signal: #c45a6a;
   --color-signal-ink: #141210;
   --color-ok: #f3eee6;

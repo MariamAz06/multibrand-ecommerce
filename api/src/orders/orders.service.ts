@@ -5,13 +5,21 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { Types, type Connection, type Model } from 'mongoose';
+import {
+  Types,
+  type ClientSession,
+  type Connection,
+  type Model,
+} from 'mongoose';
 import {
   DEFAULT_LOCALE,
   parseLocale,
   resolveLocalized,
   type Locale,
 } from '../common/locale.js';
+import { normalizeTunisianPhone } from '../common/phone.js';
+import { effectivePrice } from '../common/price.js';
+import { tunisDay } from '../common/tunis-date.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { LoyaltyService, pointsEarnedFor } from '../loyalty/loyalty.service.js';
 import { formatTnd, MailService } from '../mail/mail.service.js';
@@ -22,11 +30,9 @@ import {
 } from '../products/schemas/product.schema.js';
 import { StockAlertsService } from '../stock-alerts/stock-alerts.service.js';
 import { User, type UserDocument } from '../users/schemas/user.schema.js';
-import type {
-  CreateOrderDto,
-  QuoteOrderDto,
-} from './dto/create-order.dto.js';
+import type { CreateOrderDto, QuoteOrderDto } from './dto/create-order.dto.js';
 import { calcShipping } from './shipping.js';
+import { Counter, type CounterDocument } from './schemas/counter.schema.js';
 import {
   ORDER_STATUSES,
   Order,
@@ -43,6 +49,34 @@ const ADMIN_CANCELLABLE: OrderStatus[] = [
   'confirmee',
   'expediee',
 ];
+
+/** Transitions « avant » autorisées pour un changement de statut admin (hors annulation). */
+const STATUS_RANK: Partial<Record<OrderStatus, number>> = {
+  en_attente: 0,
+  confirmee: 1,
+  expediee: 2,
+  livree: 3,
+};
+
+type LineInput = { productId: string; variantSku: string; quantite: number };
+
+/** Fusionne les lignes identiques (même produit + variante) pour éviter les doubles décréments / contrôles de stock partiels. */
+function mergeLines<T extends LineInput>(lines: T[]): T[] {
+  const merged = new Map<string, T>();
+  for (const line of lines) {
+    const key = `${line.productId}::${line.variantSku}`;
+    const hit = merged.get(key);
+    if (hit) hit.quantite += line.quantite;
+    else merged.set(key, { ...line });
+  }
+  return [...merged.values()];
+}
+
+/** Variantes possibles d'un numéro de téléphone stocké (ancienne saisie brute ou forme normalisée). */
+function phoneVariants(raw: string): string[] {
+  const trimmed = raw.trim();
+  return [...new Set([trimmed, normalizeTunisianPhone(trimmed)])];
+}
 
 export interface UpdateStatusExtra {
   note?: string;
@@ -64,6 +98,8 @@ export class OrdersService {
 
   constructor(
     @InjectModel(Order.name) private readonly orderModel: Model<OrderDocument>,
+    @InjectModel(Counter.name)
+    private readonly counterModel: Model<CounterDocument>,
     @InjectModel(Product.name)
     private readonly productModel: Model<ProductDocument>,
     @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
@@ -80,12 +116,16 @@ export class OrdersService {
 
   async quote(dto: QuoteOrderDto, userId?: string) {
     let sousTotal = 0;
-    for (const line of dto.items) {
+    for (const line of mergeLines(dto.items)) {
       if (!Types.ObjectId.isValid(line.productId)) {
         throw new BadRequestException({ code: 'INVALID_PRODUCT' });
       }
       const product = await this.productModel
-        .findOne({ _id: line.productId, actif: true })
+        .findOne({
+          _id: line.productId,
+          actif: true,
+          brandActif: { $ne: false },
+        })
         .select('prix prixPromo variantes')
         .lean()
         .exec();
@@ -102,7 +142,7 @@ export class OrdersService {
           message: `Stock insuffisant pour ${line.variantSku}`,
         });
       }
-      sousTotal += (product.prixPromo ?? product.prix) * line.quantite;
+      sousTotal += effectivePrice(product) * line.quantite;
     }
 
     const pricing = await this.computePricing({
@@ -132,10 +172,12 @@ export class OrdersService {
     gouvernorat?: string;
     pointsUtilises?: number;
     userId?: string;
+    session?: ClientSession;
   }) {
     const { remise, coupon } = await this.couponsService.validateAndCompute(
       input.couponCode,
       input.sousTotal,
+      input.session,
     );
     const afterCoupon = Math.max(0, input.sousTotal - remise);
     const loyalty = await this.loyalty.previewRedeem(
@@ -163,131 +205,152 @@ export class OrdersService {
 
   async create(dto: CreateOrderDto, userId?: string) {
     const lang = parseLocale(dto.lang) || DEFAULT_LOCALE;
-    const session = await this.connection.startSession();
-    session.startTransaction();
+    const paiement = dto.paiement ?? 'cod';
+    const invite = {
+      nom: dto.invite.nom.trim(),
+      telephone: normalizeTunisianPhone(dto.invite.telephone),
+      adresse: dto.invite.adresse.trim(),
+      gouvernorat: dto.invite.gouvernorat,
+      email: dto.invite.email,
+      notes: dto.invite.notes,
+    };
+    const lines = mergeLines(dto.items);
 
-    try {
-      const orderItems: OrderItem[] = [];
-      let sousTotal = 0;
+    // Rejoué en entier sur conflit d'écriture : aucun effet hors session ici.
+    const { order } = await this.connection.transaction(
+      async (session) => {
+        const orderItems: OrderItem[] = [];
+        let sousTotal = 0;
 
-      for (const line of dto.items) {
-        const product = await this.productModel
-          .findOneAndUpdate(
-            {
-              _id: new Types.ObjectId(line.productId),
-              actif: true,
-              variantes: {
-                $elemMatch: {
-                  sku: line.variantSku,
-                  stock: { $gte: line.quantite },
+        for (const line of lines) {
+          const product = await this.productModel
+            .findOneAndUpdate(
+              {
+                _id: new Types.ObjectId(line.productId),
+                actif: true,
+                brandActif: { $ne: false },
+                variantes: {
+                  $elemMatch: {
+                    sku: line.variantSku,
+                    stock: { $gte: line.quantite },
+                  },
                 },
               },
-            },
-            {
-              $inc: {
-                'variantes.$.stock': -line.quantite,
-                popularite: line.quantite,
+              {
+                $inc: {
+                  'variantes.$.stock': -line.quantite,
+                  popularite: line.quantite,
+                },
               },
-            },
-            { new: true, session },
-          )
-          .lean()
-          .exec();
+              { returnDocument: 'after', session },
+            )
+            .lean()
+            .exec();
 
-        if (!product) {
-          throw new BadRequestException({
-            code: 'OUT_OF_STOCK',
-            message: `Stock insuffisant pour ${line.variantSku}`,
+          if (!product) {
+            throw new BadRequestException({
+              code: 'OUT_OF_STOCK',
+              message: `Stock insuffisant pour ${line.variantSku}`,
+            });
+          }
+
+          const variant = product.variantes.find(
+            (v) => v.sku === line.variantSku,
+          );
+          if (!variant) {
+            throw new BadRequestException({
+              code: 'VARIANT_NOT_FOUND',
+              message: 'Variante introuvable',
+            });
+          }
+
+          const prix = effectivePrice(product);
+          sousTotal += prix * line.quantite;
+
+          orderItems.push({
+            productId: product._id as Types.ObjectId,
+            titre: resolveLocalized(product.titre, lang),
+            slug: product.slug,
+            variantSku: variant.sku,
+            taille: variant.taille,
+            couleur: variant.couleur,
+            prix,
+            quantite: line.quantite,
+            image: product.images[0],
           });
         }
 
-        const variant = product.variantes.find((v) => v.sku === line.variantSku);
-        if (!variant) {
-          throw new BadRequestException({
-            code: 'VARIANT_NOT_FOUND',
-            message: 'Variante introuvable',
-          });
-        }
-
-        const prix = product.prixPromo ?? product.prix;
-        sousTotal += prix * line.quantite;
-
-        orderItems.push({
-          productId: product._id as Types.ObjectId,
-          titre: resolveLocalized(product.titre, lang),
-          slug: product.slug,
-          variantSku: variant.sku,
-          taille: variant.taille,
-          couleur: variant.couleur,
-          prix,
-          quantite: line.quantite,
-          image: product.images[0],
+        const pricing = await this.computePricing({
+          sousTotal,
+          couponCode: dto.couponCode,
+          gouvernorat: dto.invite.gouvernorat,
+          pointsUtilises: dto.pointsUtilises,
+          userId,
+          session,
         });
-      }
+        // Réservation atomique de l'utilisation du coupon, dans la même transaction.
+        if (pricing.coupon) {
+          await this.couponsService.claimForOrder(
+            String(pricing.coupon._id),
+            session,
+          );
+        }
+        const numero = await this.nextNumero(session);
 
-      const pricing = await this.computePricing({
-        sousTotal,
-        couponCode: dto.couponCode,
-        gouvernorat: dto.invite.gouvernorat,
-        pointsUtilises: dto.pointsUtilises,
-        userId,
-      });
-      const paiement = dto.paiement ?? 'cod';
-      const numero = await this.nextNumero();
+        const [order] = await this.orderModel.create(
+          [
+            {
+              numero,
+              userId: userId ? new Types.ObjectId(userId) : undefined,
+              invite,
+              items: orderItems,
+              sousTotal,
+              remise: pricing.remise,
+              couponCode: pricing.coupon?.code,
+              fraisLivraison: pricing.fraisLivraison,
+              total: pricing.total,
+              paiement,
+              paiementStatut: paiement === 'online' ? 'pending' : undefined,
+              statut: 'en_attente',
+              modeLivraison: 'standard',
+              lang,
+              pointsUtilises: pricing.pointsUtilises,
+              remiseFidelite: pricing.remiseFidelite,
+              pointsGagnes: pricing.pointsGagnes,
+              historiqueStatuts: [
+                {
+                  statut: 'en_attente',
+                  at: new Date(),
+                  note: 'Commande créée',
+                },
+              ],
+            },
+          ],
+          { session },
+        );
 
-      const [order] = await this.orderModel.create(
-        [
-          {
+        if (userId && pricing.pointsUtilises > 0) {
+          await this.loyalty.redeem(
+            userId,
+            pricing.pointsUtilises,
             numero,
-            userId: userId ? new Types.ObjectId(userId) : undefined,
-            invite: dto.invite,
-            items: orderItems,
-            sousTotal,
-            remise: pricing.remise,
-            couponCode: pricing.coupon?.code,
-            fraisLivraison: pricing.fraisLivraison,
-            total: pricing.total,
-            paiement,
-            paiementStatut: paiement === 'online' ? 'pending' : undefined,
-            statut: 'en_attente',
-            modeLivraison: 'standard',
-            lang,
-            pointsUtilises: pricing.pointsUtilises,
-            remiseFidelite: pricing.remiseFidelite,
-            pointsGagnes: pricing.pointsGagnes,
-            historiqueStatuts: [
-              { statut: 'en_attente', at: new Date(), note: 'Commande créée' },
-            ],
-          },
-        ],
-        { session },
-      );
+            session,
+          );
+        }
+        return { order };
+      },
+    );
 
-      if (userId && pricing.pointsUtilises > 0) {
-        await this.loyalty.redeem(userId, pricing.pointsUtilises, numero, session);
-      }
-      if (pricing.coupon) {
-        await this.couponsService.incrementUse(String(pricing.coupon._id));
-      }
+    void this.sendOrderEmail('order_created', order);
 
-      await session.commitTransaction();
-
-      void this.sendOrderEmail('order_created', order);
-
-      const publicOrder = this.toPublic(order);
-      if (paiement === 'online') {
-        return {
-          ...publicOrder,
-          paymentUrl: `/api/v1/payments/checkout/${order.numero}`,
-        };
-      }
-      return publicOrder;
-    } catch (err) {
-      await session.abortTransaction();
-      throw err;
-    } finally {
-      await session.endSession();
+    const publicOrder = this.toPublic(order);
+    if (paiement === 'online') {
+      return {
+        ...publicOrder,
+        paymentUrl: `/api/v1/payments/checkout/${order.numero}`,
+      };
     }
+    return publicOrder;
   }
 
   /* ------------------------------------------------------------------ */
@@ -298,7 +361,7 @@ export class OrdersService {
     const order = await this.orderModel
       .findOne({
         numero: numero.toUpperCase(),
-        'invite.telephone': telephone.trim(),
+        'invite.telephone': { $in: phoneVariants(telephone) },
       })
       .lean()
       .exec();
@@ -397,7 +460,7 @@ export class OrdersService {
     const order = await this.orderModel
       .findOne({
         numero: numero.toUpperCase(),
-        'invite.telephone': telephone.trim(),
+        'invite.telephone': { $in: phoneVariants(telephone) },
       })
       .select('numero statut')
       .lean()
@@ -411,7 +474,8 @@ export class OrdersService {
   }
 
   /**
-   * Annulation atomique + restitution du stock, du coupon et des points.
+   * Annulation atomique + restitution du stock, du coupon et des points,
+   * le tout dans une seule transaction : soit tout est restitué, soit rien.
    * Le `findOneAndUpdate` conditionnel garantit qu'on ne restitue qu'une fois.
    */
   private async cancelOrder(
@@ -419,83 +483,104 @@ export class OrdersService {
     allowedFrom: OrderStatus[],
     note: string,
   ) {
-    const current = await this.orderModel
-      .findOne({ numero })
-      .select('statut paiementStatut')
-      .lean()
-      .exec();
-    if (!current) throw new NotFoundException({ code: 'ORDER_NOT_FOUND' });
+    const exists = await this.orderModel.exists({ numero });
+    if (!exists) throw new NotFoundException({ code: 'ORDER_NOT_FOUND' });
 
-    const order = await this.orderModel
-      .findOneAndUpdate(
-        { numero, statut: { $in: allowedFrom } },
-        {
-          $set: {
-            statut: 'annulee',
-            ...(current.paiementStatut === 'paid'
-              ? { paiementStatut: 'refunded' }
-              : {}),
-          },
-          $push: {
-            historiqueStatuts: { statut: 'annulee', at: new Date(), note },
-          },
-        },
-        { new: true },
-      )
-      .exec();
+    const { order, restocked } = await this.connection.transaction(
+      async (session) => {
+        const restocked = new Map<string, string[]>();
+        const current = await this.orderModel
+          .findOne({ numero })
+          .select('paiementStatut')
+          .session(session)
+          .lean()
+          .exec();
 
-    if (!order) {
-      throw new BadRequestException({
-        code: 'ORDER_NOT_CANCELLABLE',
-        message: 'Cette commande ne peut plus être annulée',
-      });
-    }
-
-    // 1) Restitution du stock
-    const restocked = new Map<string, string[]>();
-    for (const item of order.items) {
-      if (!item.productId) continue;
-      const before = await this.productModel
-        .findById(item.productId)
-        .select('variantes')
-        .lean()
-        .exec();
-      const wasOut =
-        (before?.variantes.find((v) => v.sku === item.variantSku)?.stock ?? 1) <=
-        0;
-      await this.productModel
-        .updateOne(
-          { _id: item.productId },
-          {
-            $inc: {
-              'variantes.$[v].stock': item.quantite,
-              popularite: -item.quantite,
+        const order = await this.orderModel
+          .findOneAndUpdate(
+            { numero, statut: { $in: allowedFrom } },
+            {
+              $set: {
+                statut: 'annulee',
+                ...(current?.paiementStatut === 'paid'
+                  ? { paiementStatut: 'refunded' }
+                  : {}),
+              },
+              $push: {
+                historiqueStatuts: { statut: 'annulee', at: new Date(), note },
+              },
             },
-          },
-          { arrayFilters: [{ 'v.sku': item.variantSku }] },
-        )
-        .exec();
-      // N'alerter que si la variante était réellement en rupture avant la remise en stock
-      if (wasOut) {
-        const key = String(item.productId);
-        restocked.set(key, [...(restocked.get(key) ?? []), item.variantSku]);
-      }
-    }
+            { returnDocument: 'after', session },
+          )
+          .exec();
 
-    // 2) Coupon + points
-    if (order.couponCode) {
-      await this.couponsService.decrementUse(order.couponCode);
-    }
-    if (order.userId && order.pointsUtilises > 0) {
-      await this.loyalty.credit(
-        String(order.userId),
-        order.pointsUtilises,
-        'refund',
-        order.numero,
-      );
-    }
+        if (!order) {
+          throw new BadRequestException({
+            code: 'ORDER_NOT_CANCELLABLE',
+            message: 'Cette commande ne peut plus être annulée',
+          });
+        }
 
-    // 3) Notifications
+        // 1) Restitution du stock
+        for (const item of order.items) {
+          if (!item.productId) continue;
+          const before = await this.productModel
+            .findById(item.productId)
+            .select('variantes')
+            .session(session)
+            .lean()
+            .exec();
+          const wasOut =
+            (before?.variantes.find((v) => v.sku === item.variantSku)?.stock ??
+              1) <= 0;
+          await this.productModel
+            .updateOne(
+              { _id: item.productId },
+              {
+                $inc: {
+                  'variantes.$[v].stock': item.quantite,
+                  popularite: -item.quantite,
+                },
+              },
+              { arrayFilters: [{ 'v.sku': item.variantSku }], session },
+            )
+            .exec();
+          // La popularité ne descend jamais sous zéro
+          await this.productModel
+            .updateOne(
+              { _id: item.productId, popularite: { $lt: 0 } },
+              { $set: { popularite: 0 } },
+              { session },
+            )
+            .exec();
+          // N'alerter que si la variante était réellement en rupture avant la remise en stock
+          if (wasOut) {
+            const key = String(item.productId);
+            restocked.set(key, [
+              ...(restocked.get(key) ?? []),
+              item.variantSku,
+            ]);
+          }
+        }
+
+        // 2) Coupon + points
+        if (order.couponCode) {
+          await this.couponsService.decrementUse(order.couponCode, session);
+        }
+        if (order.userId && order.pointsUtilises > 0) {
+          await this.loyalty.credit(
+            String(order.userId),
+            order.pointsUtilises,
+            'refund',
+            order.numero,
+            session,
+          );
+        }
+        return { order, restocked };
+      },
+    );
+
+    // 3) Notifications (hors transaction)
     void this.sendOrderEmail('order_cancelled', order);
     for (const [productId, skus] of restocked) {
       void this.stockAlerts
@@ -544,26 +629,48 @@ export class OrdersService {
     }
 
     const changed = order.statut !== statut;
+    if (changed) {
+      const from = STATUS_RANK[order.statut];
+      const to = STATUS_RANK[statut];
+      // Une commande livrée est définitive (points déjà crédités) ; pas de retour arrière.
+      if (from !== undefined && to !== undefined && to < from) {
+        throw new BadRequestException({
+          code: 'INVALID_TRANSITION',
+          message: 'Transition de statut impossible',
+        });
+      }
+    }
+
     order.statut = statut;
     if (statut === 'expediee') {
       if (transporteur !== undefined) order.transporteur = transporteur.trim();
       if (suiviNumero !== undefined) order.suiviNumero = suiviNumero.trim();
     }
-    order.historiqueStatuts.push({ statut, at: new Date(), note });
+    if (changed) {
+      order.historiqueStatuts.push({ statut, at: new Date(), note });
+    }
 
+    // Crédit des points : réservation atomique (une seule fois, même en cas de requêtes concurrentes)
     if (
       statut === 'livree' &&
       order.userId &&
       !order.pointsCredites &&
       order.pointsGagnes > 0
     ) {
+      const userId = String(order.userId);
+      const points = order.pointsGagnes;
+      await this.connection.transaction(async (session) => {
+        const res = await this.orderModel
+          .updateOne(
+            { _id: order._id, pointsCredites: { $ne: true } },
+            { $set: { pointsCredites: true } },
+            { session },
+          )
+          .exec();
+        if (res.modifiedCount !== 1) return;
+        await this.loyalty.credit(userId, points, 'earn', order.numero, session);
+      });
       order.pointsCredites = true;
-      await this.loyalty.credit(
-        String(order.userId),
-        order.pointsGagnes,
-        'earn',
-        order.numero,
-      );
     }
     await order.save();
 
@@ -581,6 +688,7 @@ export class OrdersService {
     return this.toPublic(order);
   }
 
+  /** Paiement en ligne reçu — idempotent, réservé aux commandes en ligne non annulées. */
   async markPaid(numero: string, ref: string) {
     const order = await this.orderModel
       .findOne({ numero: numero.toUpperCase() })
@@ -588,19 +696,60 @@ export class OrdersService {
     if (!order) {
       throw new NotFoundException({ code: 'ORDER_NOT_FOUND' });
     }
-    order.paiementStatut = 'paid';
-    order.paiementRef = ref;
-    if (order.statut === 'en_attente') {
-      order.statut = 'confirmee';
-      order.historiqueStatuts.push({
-        statut: 'confirmee',
-        at: new Date(),
-        note: 'Paiement en ligne reçu',
+    if (order.paiement !== 'online') {
+      throw new BadRequestException({
+        code: 'NOT_ONLINE',
+        message: 'Cette commande n’est pas en paiement en ligne',
       });
-      void this.sendOrderEmail('order_confirmed', order);
     }
-    await order.save();
-    return this.toPublic(order);
+    if (order.statut === 'annulee') {
+      throw new BadRequestException({
+        code: 'ORDER_CANCELLED',
+        message: 'Une commande annulée ne peut plus être payée',
+      });
+    }
+    if (order.paiementStatut === 'paid') {
+      return this.toPublic(order);
+    }
+
+    const updated = await this.orderModel
+      .findOneAndUpdate(
+        {
+          _id: order._id,
+          statut: { $ne: 'annulee' },
+          paiementStatut: { $ne: 'paid' },
+        },
+        {
+          $set: {
+            paiementStatut: 'paid',
+            paiementRef: ref,
+            ...(order.statut === 'en_attente' ? { statut: 'confirmee' } : {}),
+          },
+          ...(order.statut === 'en_attente'
+            ? {
+                $push: {
+                  historiqueStatuts: {
+                    statut: 'confirmee',
+                    at: new Date(),
+                    note: 'Paiement en ligne reçu',
+                  },
+                },
+              }
+            : {}),
+        },
+        { returnDocument: 'after' },
+      )
+      .exec();
+    if (!updated) {
+      // Annulée ou déjà payée entre-temps
+      const fresh = await this.orderModel.findById(order._id).exec();
+      if (fresh?.paiementStatut === 'paid') return this.toPublic(fresh);
+      throw new BadRequestException({ code: 'ORDER_CANCELLED' });
+    }
+    if (order.statut === 'en_attente') {
+      void this.sendOrderEmail('order_confirmed', updated);
+    }
+    return this.toPublic(updated);
   }
 
   /* ------------------------------------------------------------------ */
@@ -630,9 +779,14 @@ export class OrdersService {
   async advancedStats(rawDays = 30) {
     const days = Math.min(Math.max(Math.trunc(rawDays) || 30, 7), 365);
     const now = new Date();
-    const from = new Date(now.getTime() - days * 86_400_000);
-    const prevFrom = new Date(from.getTime() - days * 86_400_000);
     const tz = 'Africa/Tunis';
+    // Début (minuit, heure de Tunis, UTC+1 sans changement d'heure) du premier jour affiché :
+    // la période, la série quotidienne et le top produits couvrent exactement les mêmes jours.
+    const firstDay = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(
+      new Date(now.getTime() - (days - 1) * 86_400_000),
+    );
+    const from = new Date(`${firstDay}T00:00:00+01:00`);
+    const prevFrom = new Date(from.getTime() - days * 86_400_000);
     const valid = { statut: { $ne: 'annulee' } };
 
     const totalsFor = async (start: Date, end: Date) => {
@@ -641,7 +795,9 @@ export class OrdersService {
         commandes: number;
       }>([
         { $match: { ...valid, createdAt: { $gte: start, $lt: end } } },
-        { $group: { _id: null, ca: { $sum: '$total' }, commandes: { $sum: 1 } } },
+        {
+          $group: { _id: null, ca: { $sum: '$total' }, commandes: { $sum: 1 } },
+        },
       ]);
       const ca = agg?.ca ?? 0;
       const commandes = agg?.commandes ?? 0;
@@ -666,18 +822,24 @@ export class OrdersService {
     ] = await Promise.all([
       totalsFor(from, now),
       totalsFor(prevFrom, from),
-      this.orderModel.aggregate<{ _id: string; ca: number; commandes: number }>([
-        { $match: { ...valid, createdAt: { $gte: from } } },
-        {
-          $group: {
-            _id: {
-              $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: tz },
+      this.orderModel.aggregate<{ _id: string; ca: number; commandes: number }>(
+        [
+          { $match: { ...valid, createdAt: { $gte: from } } },
+          {
+            $group: {
+              _id: {
+                $dateToString: {
+                  format: '%Y-%m-%d',
+                  date: '$createdAt',
+                  timezone: tz,
+                },
+              },
+              ca: { $sum: '$total' },
+              commandes: { $sum: 1 },
             },
-            ca: { $sum: '$total' },
-            commandes: { $sum: 1 },
           },
-        },
-      ]),
+        ],
+      ),
       this.orderModel.aggregate<{
         _id: string;
         titre: string;
@@ -719,7 +881,10 @@ export class OrdersService {
         { $match: { ...valid, createdAt: { $gte: from } } },
         { $group: { _id: '$paiement', n: { $sum: 1 } } },
       ]),
-      this.userModel.countDocuments({ createdAt: { $gte: from }, role: 'client' }),
+      this.userModel.countDocuments({
+        createdAt: { $gte: from },
+        role: 'client',
+      }),
       this.orderModel.countDocuments({
         statut: 'annulee',
         createdAt: { $gte: from },
@@ -743,11 +908,19 @@ export class OrdersService {
     for (let i = days - 1; i >= 0; i -= 1) {
       const key = fmt.format(new Date(now.getTime() - i * 86_400_000));
       const hit = dailyMap.get(key);
-      serie.push({ date: key, ca: hit?.ca ?? 0, commandes: hit?.commandes ?? 0 });
+      serie.push({
+        date: key,
+        ca: hit?.ca ?? 0,
+        commandes: hit?.commandes ?? 0,
+      });
     }
 
     const evolution = (cur: number, prev: number) =>
-      prev === 0 ? (cur > 0 ? 100 : 0) : Math.round(((cur - prev) / prev) * 100);
+      prev === 0
+        ? cur > 0
+          ? 100
+          : 0
+        : Math.round(((cur - prev) / prev) * 100);
 
     return {
       jours: days,
@@ -868,22 +1041,49 @@ export class OrdersService {
         transporteur: order.transporteur,
         suiviNumero: order.suiviNumero,
         points: order.userId ? order.pointsGagnes : 0,
+        tel: order.invite?.telephone,
       });
     } catch (err) {
       this.logger.warn(`Email ${kind} non envoyé: ${(err as Error).message}`);
     }
   }
 
-  private async nextNumero(): Promise<string> {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    const prefix = `BTQ-${y}${m}${d}`;
-    const count = await this.orderModel.countDocuments({
-      numero: new RegExp(`^${prefix}`),
-    });
-    return `${prefix}-${String(count + 1).padStart(4, '0')}`;
+  /**
+   * `BTQ-AAAAMMJJ-NNNN` depuis le compteur `counters` du jour, incrémenté dans
+   * la transaction de création : deux commandes concurrentes ne peuvent pas
+   * obtenir la même séquence, et une commande annulée par rollback n'en consomme pas.
+   */
+  private async nextNumero(session: ClientSession): Promise<string> {
+    const day = tunisDay();
+    const prefix = `BTQ-${day}`;
+    const key = `orders:${day}`;
+    const counter = await this.counterModel
+      .findOneAndUpdate(
+        { _id: key },
+        { $inc: { seq: 1 } },
+        { upsert: true, returnDocument: 'after', session },
+      )
+      .lean()
+      .exec();
+    let seq = counter!.seq;
+
+    // Compteur tout juste créé : reprendre après les numéros déjà attribués ce jour.
+    if (seq === 1) {
+      const last = await this.orderModel
+        .findOne({ numero: new RegExp(`^${prefix}-`) })
+        .sort({ numero: -1 })
+        .select('numero')
+        .session(session)
+        .lean()
+        .exec();
+      if (last) {
+        seq = Number(last.numero.slice(prefix.length + 1)) + 1;
+        await this.counterModel
+          .updateOne({ _id: key }, { $set: { seq } }, { session })
+          .exec();
+      }
+    }
+    return `${prefix}-${String(seq).padStart(4, '0')}`;
   }
 
   toPublic(order: OrderDocument | Record<string, unknown>) {

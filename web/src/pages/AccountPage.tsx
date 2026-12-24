@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { colorLabel } from '../lib/catalogLabels'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { Icon, type IconName } from '../components/Icon'
 import { LoyaltyPanel } from '../components/LoyaltyPanel'
@@ -15,7 +16,8 @@ import {
   removeAddressApi,
   updateAddressApi,
 } from '../lib/api'
-import { formatPrice } from '../lib/format'
+import { formatDate, formatPrice } from '../lib/format'
+import { apiErrorMessage } from '../lib/apiErrors'
 import { GOVERNORATES } from '../lib/governorates'
 import { useAuthStore } from '../store/authStore'
 
@@ -76,7 +78,7 @@ export default function AccountPage() {
 
   const refreshUser = async () => {
     const { user: fresh } = await fetchMe()
-    setUser(fresh)
+    if (fresh) setUser(fresh)
   }
 
   const addAddrMut = useMutation({
@@ -90,7 +92,7 @@ export default function AccountPage() {
       setShowAddressForm(false)
       setMsg(t('account.addressAdded'))
     },
-    onError: (err: Error) => setMsg(err.message),
+    onError: (err: unknown) => setMsg(apiErrorMessage(err, t, 'auth.error')),
   })
 
   const removeAddrMut = useMutation({
@@ -99,6 +101,7 @@ export default function AccountPage() {
       await refreshUser()
       setMsg(t('account.addressRemoved'))
     },
+    onError: (err: unknown) => setMsg(apiErrorMessage(err, t, 'auth.error')),
   })
 
   const updateAddrMut = useMutation({
@@ -120,7 +123,7 @@ export default function AccountPage() {
       setShowAddressForm(false)
       setMsg(t('account.addressUpdated'))
     },
-    onError: (err: Error) => setMsg(err.message),
+    onError: (err: unknown) => setMsg(apiErrorMessage(err, t, 'auth.error')),
   })
 
   if (!hydrated) return <PageLoader />
@@ -139,12 +142,13 @@ export default function AccountPage() {
     setMsg(null)
     try {
       await updateProfile({
-        nom,
-        telephone: telephone || undefined,
+        nom: nom.trim(),
+        // Chaîne vide = supprimer le numéro (`undefined` ne l'effaçait jamais)
+        telephone: telephone.trim(),
       })
       setMsg(t('account.saved'))
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : t('auth.error'))
+      setMsg(apiErrorMessage(err, t, 'auth.error'))
     }
   }
 
@@ -364,7 +368,7 @@ export default function AccountPage() {
                       required
                       value={label}
                       onChange={(e) => setLabel(e.target.value)}
-                      placeholder="Domicile, Bureau…"
+                      placeholder={t('account.addressLabelPlaceholder')}
                     />
                   </label>
                   <label className="field">
@@ -482,7 +486,7 @@ export default function AccountPage() {
                           </span>
                           <span className="order-row-meta">
                             {o.createdAt
-                              ? new Date(o.createdAt).toLocaleDateString()
+                              ? formatDate(o.createdAt)
                               : ''}
                             <span
                               className={`order-status-badge is-${o.statut}`}
@@ -557,7 +561,7 @@ export default function AccountPage() {
                           <span>
                             {item.titre}
                             <span className="block text-soft">
-                              {item.taille} · {item.couleur} ×{item.quantite}
+                              {item.taille} · {colorLabel(t, item.couleur)} ×{item.quantite}
                             </span>
                           </span>
                           <span className="font-semibold">

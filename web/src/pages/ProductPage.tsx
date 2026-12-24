@@ -1,165 +1,115 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { colorLabel } from "../lib/catalogLabels";
 import { Link, useParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { Magnetic } from "../components/Magnetic";
-import { MediaReveal } from "../components/MediaReveal";
 import { PageLoader } from "../components/PageLoader";
-import { Reveal } from "../components/Reveal";
-import { SmartImage } from "../components/SmartImage";
+import { ProductGallery } from "../components/ProductGallery";
 import { ProductRails } from "../components/ProductRails";
 import { ProductReviews } from "../components/ProductReviews";
+import { ProductStickyBar } from "../components/ProductStickyBar";
+import { Reveal } from "../components/Reveal";
+import { Seo } from "../components/Seo";
+import { SizeGuideDialog } from "../components/SizeGuideDialog";
 import { Stars } from "../components/StarRating";
 import { StockAlertForm } from "../components/StockAlertForm";
-import { recordRecentlyViewed } from "../hooks/useRecentlyViewed";
+import { VariantPicker } from "../components/VariantPicker";
+import { Button } from "../components/ui";
 import { useLocalePath } from "../hooks/useLocalePath";
-import { Dialog } from "../components/ui";
 import { useProduct } from "../hooks/useProducts";
-import { emitCartAdded } from "../lib/cartEvents";
-import { toggleFavoriteApi } from "../lib/api";
-import { colorToSwatch } from "../lib/colorSwatch";
-import { Seo } from "../components/Seo";
-import { breadcrumbJsonLd, productJsonLd } from "../lib/seo";
-import { formatPrice } from "../lib/format";
+import { recordRecentlyViewed } from "../hooks/useRecentlyViewed";
 import { localePath } from "../i18n/routing";
+import { toggleFavoriteApi } from "../lib/api";
+import { apiErrorMessage } from "../lib/apiErrors";
+import { emitCartAdded } from "../lib/cartEvents";
+import { formatPrice, formatRating } from "../lib/format";
+import { effectivePrice, isOnPromo } from "../lib/price";
+import { scrollBehavior } from "../lib/motion";
+import { breadcrumbJsonLd, productJsonLd } from "../lib/seo";
+import { hasSizeGuide } from "../lib/sizeGuide";
+import {
+  ONE_SIZE,
+  defaultSelection,
+  findVariant,
+  sizeAfterColorChange,
+} from "../lib/variants";
 import { useAuthStore } from "../store/authStore";
 import { useCartStore } from "../store/cartStore";
-import { GENRES, PRODUCT_TYPES, type Genre, type ProductType } from "../types";
+import {
+  GENRES,
+  PRODUCT_TYPES,
+  type Genre,
+  type Product,
+  type ProductType,
+} from "../types";
 import NotFoundPage from "./NotFoundPage";
 
-function sourceWidthHint(src: string): number {
-  try {
-    const w = new URL(src).searchParams.get("w");
-    if (w) return Number(w);
-  } catch {
-    /* ignore */
-  }
-  return 1200;
-}
+/** Zone basse occupée par la barre d'achat et la navigation mobile */
+const STICKY_ZONE = "0px 0px -140px 0px";
 
-function GalleryImage({
-  src,
-  alt,
-  priority = false,
-}: {
-  src: string;
-  alt: string;
-  priority?: boolean;
-}) {
-  const [fit, setFit] = useState<"cover" | "contain">(() =>
-    sourceWidthHint(src) >= 1200 ? "cover" : "contain",
-  );
+// Indépendants de la variante, de la quantité et de l'état d'ajout : pas de re-rendu à chaque clic
+const Gallery = memo(ProductGallery);
+const Reviews = memo(ProductReviews);
+const Rails = memo(ProductRails);
 
-  return (
-    <SmartImage
-      key={src}
-      src={src}
-      alt={alt}
-      width={1200}
-      height={1600}
-      aspectRatio="3 / 4"
-      priority={priority}
-      maxWidth={1600}
-      sizes="(max-width: 1024px) 100vw, 50vw"
-      objectFit={fit}
-      className={`product-split-smart product-gallery-main is-fit-${fit}`}
-      imgClassName={`product-gallery-photo is-fit-${fit}`}
-      onLoad={(e) => {
-        const img = e.currentTarget;
-        if (img.naturalWidth > 0 && img.naturalWidth < 1200) {
-          setFit("contain");
-        }
-      }}
-    />
-  );
-}
-
-export default function ProductPage() {
+function ProductDetail({ product }: { product: Product }) {
   const { t, i18n } = useTranslation();
   const lp = useLocalePath();
   const addItem = useCartStore((s) => s.addItem);
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
-  const { genre, type, slug } = useParams<{
-    genre: string;
-    type: string;
-    slug: string;
-  }>();
 
-  const valid =
-    GENRES.includes(genre as Genre) &&
-    PRODUCT_TYPES.includes(type as ProductType) &&
-    Boolean(slug);
-
-  const {
-    data: product,
-    isPending,
-    isError,
-    error,
-  } = useProduct(valid ? slug : undefined);
-
-  const colors = useMemo(
-    () => [...new Set(product?.variantes.map((v) => v.couleur) ?? [])],
-    [product],
-  );
-  const sizes = useMemo(
-    () => [...new Set(product?.variantes.map((v) => v.taille) ?? [])],
-    [product],
-  );
-
-  const [color, setColor] = useState("");
-  const [size, setSize] = useState("");
+  const [initial] = useState(() => defaultSelection(product.variantes));
+  const [color, setColor] = useState(initial.couleur);
+  const [size, setSize] = useState(initial.taille);
   const [qty, setQty] = useState(1);
-  const [activeImg, setActiveImg] = useState(0);
   const [adding, setAdding] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
-  const [zoomed, setZoomed] = useState(false);
-  const galleryRef = useRef<HTMLDivElement>(null);
+  const [ctaVisible, setCtaVisible] = useState(true);
+  const purchaseRef = useRef<HTMLDivElement>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const alertInputRef = useRef<HTMLInputElement>(null);
 
-  const productId = product?._id;
   useEffect(() => {
-    if (productId) recordRecentlyViewed(productId);
-  }, [productId]);
+    recordRecentlyViewed(product._id);
+  }, [product._id]);
 
-  const selectedColor = color || colors[0] || "";
-  const selectedSize = size || sizes[0] || "";
-  const selected = product?.variantes.find(
-    (v) => v.couleur === selectedColor && v.taille === selectedSize,
-  );
-
-  const sizeAvailable = (taille: string) =>
-    (product?.variantes ?? []).some(
-      (v) => v.taille === taille && v.couleur === selectedColor && v.stock > 0,
+  useEffect(() => {
+    const el = purchaseRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setCtaVisible(Boolean(entry?.isIntersecting)),
+      { rootMargin: STICKY_ZONE },
     );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
-  if (!valid) {
-    return <NotFoundPage />;
-  }
+  const selected = findVariant(product.variantes, color, size);
+  const soldOut = !selected || selected.stock < 1;
+  const price = effectivePrice(product);
+  const images = useMemo(() => product.images.filter(Boolean), [product.images]);
+  const sizeLabel = size === ONE_SIZE ? t("product.oneSize") : size;
+  const variantLabel = [sizeLabel, colorLabel(t, color)].filter(Boolean).join(" · ");
 
-  if (isPending) {
-    return <PageLoader />;
-  }
+  const onColorChange = (couleur: string) => {
+    setColor(couleur);
+    setSize(sizeAfterColorChange(product.variantes, couleur, size));
+    setQty(1);
+    setMsg(null);
+  };
 
-  if (isError || !product) {
-    return (
-      <p className="page-shell error-state">
-        {error instanceof Error ? error.message : "…"}
-      </p>
-    );
-  }
-
-  const price = product.prixPromo ?? product.prix;
-  const images = product.images.filter(Boolean);
-  const image = images[activeImg] ?? images[0];
+  const onSizeChange = (taille: string) => {
+    setSize(taille);
+    setQty(1);
+    setMsg(null);
+  };
 
   const onAdd = async () => {
-    if (!selected || selected.stock < 1) {
-      setMsg(t("product.soldOut"));
-      setOk(false);
-      return;
-    }
+    if (!selected || selected.stock < 1) return;
     setAdding(true);
     setMsg(null);
     try {
@@ -181,45 +131,70 @@ export default function ProductPage() {
       setOk(true);
       emitCartAdded({ titre: product.titre });
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : t("product.addError"));
+      setMsg(apiErrorMessage(e, t, "product.addError"));
       setOk(false);
     } finally {
       setAdding(false);
     }
   };
 
-  const onGalleryMove = (e: MouseEvent<HTMLDivElement>) => {
-    if (!zoomed || !galleryRef.current) return;
-    const rect = galleryRef.current.getBoundingClientRect();
-    const ox = ((e.clientX - rect.left) / rect.width) * 100;
-    const oy = ((e.clientY - rect.top) / rect.height) * 100;
-    galleryRef.current.style.setProperty("--gallery-ox", `${ox}%`);
-    galleryRef.current.style.setProperty("--gallery-oy", `${oy}%`);
+  const onNotify = () => {
+    const input = alertInputRef.current;
+    if (!input) return;
+    input.scrollIntoView?.({ block: "center", behavior: scrollBehavior() });
+    input.focus({ preventScroll: true });
+  };
+
+  const onChangeVariant = () => {
+    const picker = pickerRef.current;
+    if (!picker) return;
+    picker.scrollIntoView?.({ block: "center", behavior: scrollBehavior() });
+    const checked = picker.querySelectorAll<HTMLInputElement>(
+      'input[type="radio"]:checked',
+    );
+    checked[checked.length - 1]?.focus({ preventScroll: true });
+  };
+
+  const isFavorite = user?.favoris.includes(product._id) ?? false;
+  const onToggleFavorite = () => {
+    if (!user) return;
+    void toggleFavoriteApi(product._id).then((res) => {
+      setUser({ ...user, favoris: res.favoris });
+      const added = res.favoris.includes(product._id);
+      setMsg(added ? t("product.favAdded") : t("product.favRemoved"));
+      setOk(added);
+    });
   };
 
   const productPath = localePath(
     i18n.language,
     `/${product.genre}/${product.type}/${product.slug}`,
   );
-  const crumbs = breadcrumbJsonLd([
-    { name: t("brand"), path: lp("/") },
-    {
-      name: t(`genres.${product.genre}`),
-      path: lp(`/${product.genre}/${product.type}`),
-    },
-    { name: product.titre, path: productPath },
-  ]);
-  const structured = productJsonLd({
-    name: product.titre,
-    description: product.description,
-    image: images[0],
-    sku: selected?.sku ?? product.variantes[0]?.sku,
-    brand: product.marque,
-    priceMillimes: price,
-    inStock: product.variantes.some((v) => v.stock > 0),
-    url: productPath,
-  });
-  const seoJsonLd = [structured, crumbs];
+  const jsonLdSku = selected?.sku ?? product.variantes[0]?.sku;
+  // Stable entre deux rendus : Seo ne réécrit le <head> que si le contenu change
+  const seoJsonLd = useMemo(
+    () => [
+      productJsonLd({
+        name: product.titre,
+        description: product.description,
+        image: images[0],
+        sku: jsonLdSku,
+        brand: product.marque,
+        priceMillimes: price,
+        inStock: product.variantes.some((v) => v.stock > 0),
+        url: productPath,
+      }),
+      breadcrumbJsonLd([
+        { name: t("brand"), path: lp("/") },
+        {
+          name: t(`genres.${product.genre}`),
+          path: lp(`/${product.genre}/${product.type}`),
+        },
+        { name: product.titre, path: productPath },
+      ]),
+    ],
+    [product, images, jsonLdSku, price, productPath, t, lp],
+  );
 
   return (
     <article className="animate-fade product-page">
@@ -232,59 +207,11 @@ export default function ProductPage() {
       />
       <div className="product-split">
         <div className="product-split-media">
-          {image ? (
-            <div
-              ref={galleryRef}
-              className={`product-gallery-frame is-zoomable${zoomed ? " is-zoomed" : ""}`}
-              onClick={() => setZoomed((z) => !z)}
-              onMouseMove={onGalleryMove}
-              onMouseLeave={() => setZoomed(false)}
-              role="button"
-              tabIndex={0}
-              aria-label={t("product.view")}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  setZoomed((z) => !z);
-                }
-              }}
-            >
-              <MediaReveal>
-                <GalleryImage src={image} alt={product.titre} priority />
-              </MediaReveal>
-            </div>
-          ) : (
-            <div className="product-gallery-placeholder" aria-hidden="true">
-              <span>PL</span>
-            </div>
-          )}
-          {images.length > 1 ? (
-            <ul className="product-gallery-thumbs" aria-label={product.titre}>
-              {images.map((src, i) => (
-                <li key={`${src}-${i}`}>
-                  <button
-                    type="button"
-                    className={`product-gallery-thumb${activeImg === i ? " is-active" : ""}`}
-                    onClick={() => setActiveImg(i)}
-                    aria-label={`${i + 1}`}
-                    aria-current={activeImg === i}
-                  >
-                    <SmartImage
-                      src={src}
-                      alt=""
-                      aspectRatio="3 / 4"
-                      maxWidth={240}
-                      sizes="72px"
-                    />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+          <Gallery images={images} title={product.titre} />
         </div>
 
         <Reveal className="product-split-body" variant="fade" delay={0.08}>
-          <nav className="product-breadcrumb" aria-label="breadcrumb">
+          <nav className="product-breadcrumb" aria-label={t('common.breadcrumb')}>
             <Link to={lp(`/${product.genre}/${product.type}`)}>
               {t(`genres.${product.genre}`)}
             </Link>
@@ -307,7 +234,7 @@ export default function ProductPage() {
             <a href="#avis" className="product-rating-link">
               <Stars value={product.noteMoyenne ?? 0} size={15} />
               <span className="text-soft text-xs">
-                {(product.noteMoyenne ?? 0).toFixed(1)} ·{" "}
+                {formatRating(product.noteMoyenne ?? 0, i18n.language)} ·{" "}
                 {t("reviews.count", { count: product.nbAvis ?? 0 })}
               </span>
             </a>
@@ -315,153 +242,104 @@ export default function ProductPage() {
 
           <div className="product-price-row">
             <span className="product-price">{formatPrice(price)}</span>
-            {product.prixPromo != null && (
+            {isOnPromo(product) && (
               <span className="text-soft line-through">
                 {formatPrice(product.prix)}
               </span>
             )}
           </div>
 
-          <div className="product-option-block">
-            <h2 className="eyebrow !text-[var(--color-ink)]">
-              {t("product.colors")}
-            </h2>
-            <div className="product-color-swatches" role="list">
-              {colors.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  role="listitem"
-                  className={`product-color-swatch${selectedColor === c ? " is-active" : ""}`}
-                  style={{ background: colorToSwatch(c) }}
-                  aria-label={t("product.colorName", { name: c })}
-                  aria-pressed={selectedColor === c}
-                  onClick={() => {
-                    setColor(c);
-                    const firstSize = sizes.find((s) =>
-                      product.variantes.some(
-                        (v) => v.couleur === c && v.taille === s && v.stock > 0,
-                      ),
-                    );
-                    if (firstSize) setSize(firstSize);
-                  }}
-                  title={c}
-                />
-              ))}
-            </div>
-          </div>
-
-          <div className="product-option-block">
-            <h2 className="eyebrow !text-[var(--color-ink)]">
-              {t("admin.size")}
-            </h2>
-            <div className="product-size-head">
-              <div className="product-size-row" role="list">
-                {sizes.map((s) => {
-                  const available = sizeAvailable(s);
-                  return (
-                    <button
-                      key={s}
-                      type="button"
-                      role="listitem"
-                      disabled={!available}
-                      className={`product-size-btn${selectedSize === s ? " is-active" : ""}${!available ? " is-unavailable" : ""}`}
-                      onClick={() => setSize(s)}
-                    >
-                      {s}
-                    </button>
-                  );
-                })}
-              </div>
-              <button
-                type="button"
-                className="product-size-guide-link text-xs underline text-soft"
-                onClick={() => setSizeGuideOpen(true)}
-              >
-                {t("footer.sizes")}
-              </button>
-            </div>
-          </div>
-
-          <div className="product-option-block">
-            <h2 className="eyebrow !text-[var(--color-ink)]">
-              {t("product.quantity")}
-            </h2>
-            <div className="qty-control">
-              <button
-                type="button"
-                className="qty-btn"
-                aria-label="-"
-                disabled={qty <= 1}
-                onClick={() => setQty((q) => Math.max(1, q - 1))}
-              >
-                −
-              </button>
-              <span className="qty-value">{qty}</span>
-              <button
-                type="button"
-                className="qty-btn"
-                aria-label="+"
-                disabled={!selected || qty >= selected.stock}
-                onClick={() =>
-                  setQty((q) =>
-                    selected ? Math.min(selected.stock, q + 1) : q + 1,
-                  )
-                }
-              >
-                +
-              </button>
-            </div>
-          </div>
-
-          <div className="product-actions">
-            <Magnetic strength={0.2}>
-              <button
-                type="button"
-                className="btn-primary btn-icon btn-liquid"
-                disabled={adding || !selected || selected.stock < 1}
-                onClick={() => void onAdd()}
-              >
-                <Icon name="bag" size={16} />
-                {adding ? t("product.adding") : t("product.addToCart")}
-              </button>
-            </Magnetic>
-            {user && (
-              <button
-                type="button"
-                className="btn-outline btn-icon"
-                onClick={() => {
-                  void toggleFavoriteApi(product._id).then((res) => {
-                    setUser({ ...user, favoris: res.favoris });
-                    const added = res.favoris.includes(product._id);
-                    setMsg(
-                      added ? t("product.favAdded") : t("product.favRemoved"),
-                    );
-                    setOk(added);
-                  });
-                }}
-              >
-                <Icon
-                  name={
-                    user.favoris.includes(product._id) ? "heartFill" : "heart"
-                  }
-                  size={14}
-                />
-                {user.favoris.includes(product._id)
-                  ? t("product.unfavorite")
-                  : t("product.favorite")}
-              </button>
-            )}
-          </div>
-          <p className={`product-feedback${ok ? " is-ok" : ""}`}>{msg}</p>
-
-          {selected && selected.stock < 1 ? (
-            <StockAlertForm
-              key={selected.sku}
-              slug={product.slug}
-              variantSku={selected.sku}
+          <div ref={pickerRef}>
+            <VariantPicker
+              variants={product.variantes}
+              color={color}
+              size={size}
+              onColorChange={onColorChange}
+              onSizeChange={onSizeChange}
+              onOpenSizeGuide={
+                hasSizeGuide(product.type)
+                  ? () => setSizeGuideOpen(true)
+                  : undefined
+              }
             />
-          ) : null}
+          </div>
+
+          <div ref={purchaseRef} className="product-purchase">
+            {soldOut ? (
+              selected ? (
+                <StockAlertForm
+                  key={selected.sku}
+                  slug={product.slug}
+                  variantSku={selected.sku}
+                  variantLabel={variantLabel}
+                  inputRef={alertInputRef}
+                />
+              ) : null
+            ) : (
+              <>
+                <div className="product-option-block">
+                  <p className="eyebrow !text-[var(--color-ink)]">
+                    {t("product.quantity")}
+                  </p>
+                  <div className="qty-control">
+                    <button
+                      type="button"
+                      className="qty-btn"
+                      aria-label={t("cart.decrease", { title: product.titre })}
+                      disabled={qty <= 1}
+                      onClick={() => setQty((q) => Math.max(1, q - 1))}
+                    >
+                      −
+                    </button>
+                    <span className="qty-value" aria-live="polite">
+                      {qty}
+                    </span>
+                    <button
+                      type="button"
+                      className="qty-btn"
+                      aria-label={t("cart.increase", { title: product.titre })}
+                      disabled={qty >= selected.stock}
+                      onClick={() =>
+                        setQty((q) => Math.min(selected.stock, q + 1))
+                      }
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+                <div className="product-actions">
+                  <Magnetic strength={0.2}>
+                    <Button
+                      className="btn-liquid"
+                      size="lg"
+                      loading={adding}
+                      icon={<Icon name="bag" size={16} />}
+                      onClick={() => void onAdd()}
+                    >
+                      {adding ? t("product.adding") : t("product.addToCart")}
+                    </Button>
+                  </Magnetic>
+                </div>
+              </>
+            )}
+            {user ? (
+              <Button
+                variant="outline"
+                className="product-fav-btn"
+                aria-pressed={isFavorite}
+                icon={<Icon name={isFavorite ? "heartFill" : "heart"} size={14} />}
+                onClick={onToggleFavorite}
+              >
+                {isFavorite ? t("product.unfavorite") : t("product.favorite")}
+              </Button>
+            ) : null}
+            <p
+              className={`product-feedback${ok ? " is-ok" : ""}`}
+              role="status"
+            >
+              {msg}
+            </p>
+          </div>
 
           <ul className="product-trust-notes">
             <li>
@@ -477,61 +355,70 @@ export default function ProductPage() {
       </div>
 
       <div className="page-shell product-extras">
-        <ProductReviews key={product.slug} slug={product.slug} />
-        <ProductRails slug={product.slug} productId={product._id} />
+        <Reviews slug={product.slug} />
+        <Rails slug={product.slug} productId={product._id} />
       </div>
 
-      <div className="pdp-sticky-cta">
-        <span className="pdp-sticky-cta__price">{formatPrice(price)}</span>
-        <button
-          type="button"
-          className="btn-primary btn-icon"
-          disabled={adding || !selected || selected.stock < 1}
-          onClick={() => void onAdd()}
-        >
-          <Icon name="bag" size={16} />
-          {adding ? t("product.adding") : t("product.addToCart")}
-        </button>
-      </div>
+      <ProductStickyBar
+        visible={!ctaVisible}
+        title={product.titre}
+        image={images[0]}
+        price={price}
+        variantLabel={variantLabel}
+        soldOut={soldOut}
+        adding={adding}
+        onAdd={() => void onAdd()}
+        onNotify={onNotify}
+        onChangeVariant={onChangeVariant}
+      />
 
-      <Dialog
-        open={sizeGuideOpen}
-        onClose={() => setSizeGuideOpen(false)}
-        title={t("footer.sizes")}
-      >
-        <p className="text-sm text-soft mb-4">
-          {t("product.sizeGuideHint", {
-            defaultValue:
-              "Mesures en cm — entre deux tailles, prenez la plus grande.",
-          })}
-        </p>
-        <table className="w-full text-sm">
-          <thead>
-            <tr>
-              <th className="text-start py-2">{t("admin.size")}</th>
-              <th className="text-start py-2">Poitrine</th>
-              <th className="text-start py-2">Taille</th>
-              <th className="text-start py-2">Hanche</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[
-              ["XS", "80–84", "60–64", "86–90"],
-              ["S", "84–88", "64–68", "90–94"],
-              ["M", "88–92", "68–72", "94–98"],
-              ["L", "92–96", "72–76", "98–102"],
-              ["XL", "96–100", "76–80", "102–106"],
-            ].map((row) => (
-              <tr key={row[0]}>
-                <td className="py-1.5 font-semibold">{row[0]}</td>
-                <td className="py-1.5">{row[1]}</td>
-                <td className="py-1.5">{row[2]}</td>
-                <td className="py-1.5">{row[3]}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Dialog>
+      {hasSizeGuide(product.type) ? (
+        <SizeGuideDialog
+          open={sizeGuideOpen}
+          onClose={() => setSizeGuideOpen(false)}
+          genre={product.genre}
+          type={product.type}
+          selectedSize={size}
+        />
+      ) : null}
     </article>
   );
+}
+
+export default function ProductPage() {
+  const { genre, type, slug } = useParams<{
+    genre: string;
+    type: string;
+    slug: string;
+  }>();
+
+  const valid =
+    GENRES.includes(genre as Genre) &&
+    PRODUCT_TYPES.includes(type as ProductType) &&
+    Boolean(slug);
+
+  const {
+    data: product,
+    isPending,
+    isError,
+    error,
+  } = useProduct(valid ? slug : undefined);
+
+  if (!valid) {
+    return <NotFoundPage />;
+  }
+
+  if (isPending) {
+    return <PageLoader />;
+  }
+
+  if (isError || !product) {
+    return (
+      <p className="page-shell error-state">
+        {error instanceof Error ? error.message : "…"}
+      </p>
+    );
+  }
+
+  return <ProductDetail key={product.slug} product={product} />;
 }

@@ -27,6 +27,8 @@ export type IconName =
   | 'chevronDown'
   | 'star'
   | 'loader'
+  | 'clock'
+  | 'layers'
 
 type Props = {
   name: IconName
@@ -174,7 +176,23 @@ const paths: Record<IconName, ReactNode> = {
   loader: (
     <path d="M12 4a8 8 0 1 1-7.2 4.5" />
   ),
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="7.5" />
+      <path d="M12 8v4.2l2.8 1.8" />
+    </>
+  ),
+  layers: (
+    <>
+      <path d="m12 4 8 4-8 4-8-4 8-4Z" />
+      <path d="m4 12 8 4 8-4" />
+      <path d="m4 16 8 4 8-4" />
+    </>
+  ),
 }
+
+/** Icônes qui indiquent un sens de lecture : retournées automatiquement en RTL */
+const DIRECTIONAL: ReadonlySet<IconName> = new Set(['arrowRight', 'arrowLeft'])
 
 export function Icon({
   name,
@@ -183,6 +201,7 @@ export function Icon({
   title,
   ...rest
 }: Props) {
+  const mirror = DIRECTIONAL.has(name) ? ' ui-icon--mirror' : ''
   return (
     <svg
       width={size}
@@ -193,7 +212,7 @@ export function Icon({
       strokeWidth={1.7}
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={`ui-icon ui-icon--${name}${className ? ` ${className}` : ''}`}
+      className={`ui-icon ui-icon--${name}${mirror}${className ? ` ${className}` : ''}`}
       aria-hidden={title ? undefined : true}
       role={title ? 'img' : undefined}
       {...rest}

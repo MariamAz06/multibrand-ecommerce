@@ -13,6 +13,8 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+import { GOVERNORATES } from '../shipping.js';
+
 export class CreateOrderItemDto {
   @IsMongoId()
   productId!: string;
@@ -39,8 +41,7 @@ export class CreateOrderGuestDto {
   @MinLength(5)
   adresse!: string;
 
-  @IsString()
-  @MinLength(2)
+  @IsIn(GOVERNORATES)
   gouvernorat!: string;
 
   @IsOptional()
@@ -91,7 +92,7 @@ export class QuoteOrderDto {
   items!: CreateOrderItemDto[];
 
   @IsOptional()
-  @IsString()
+  @IsIn(GOVERNORATES)
   gouvernorat?: string;
 
   @IsOptional()

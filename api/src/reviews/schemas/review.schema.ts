@@ -43,3 +43,4 @@ export const ReviewSchema = SchemaFactory.createForClass(Review);
 
 ReviewSchema.index({ productId: 1, userId: 1 }, { unique: true });
 ReviewSchema.index({ productId: 1, visible: 1, _id: -1 });
+ReviewSchema.index({ productId: 1, visible: 1, note: -1, _id: -1 });

@@ -29,6 +29,13 @@ const ZONE_SURCHARGE: Record<string, number> = {
   Kef: 2500,
 }
 
+/** Reste à dépenser et pourcentage atteint vers la livraison offerte */
+export function freeShippingProgress(amount: number): { remaining: number; percent: number } {
+  const remaining = Math.max(0, SHIPPING_FREE_THRESHOLD - amount)
+  const percent = Math.min(100, Math.max(0, Math.round((amount / SHIPPING_FREE_THRESHOLD) * 100)))
+  return { remaining, percent }
+}
+
 export function calcShipping(sousTotal: number, gouvernorat?: string): number {
   if (sousTotal >= SHIPPING_FREE_THRESHOLD) return 0
   const surcharge = gouvernorat ? (ZONE_SURCHARGE[gouvernorat] ?? 2000) : 0

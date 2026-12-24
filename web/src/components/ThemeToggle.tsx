@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   applyTheme,
   cycleTheme,
@@ -7,7 +8,9 @@ import {
 } from '../lib/theme'
 
 export function ThemeToggle() {
+  const { t } = useTranslation()
   const [mode, setMode] = useState<ThemeMode>(getStoredTheme)
+  const label = t('theme.label', { mode: t(`theme.${mode}`) })
 
   useEffect(() => {
     applyTheme(getStoredTheme())
@@ -23,8 +26,8 @@ export function ThemeToggle() {
     <button
       type="button"
       className="theme-toggle"
-      aria-label={`Thème: ${mode}`}
-      title={`Thème: ${mode}`}
+      aria-label={label}
+      title={label}
       onClick={() => {
         const next = cycleTheme(mode)
         setMode(next)

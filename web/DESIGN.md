@@ -31,17 +31,16 @@ Genre → couleur : femme = orange, homme = bleu, enfant = jaune.
 ## Mouvement
 1. View Transitions API (fiche produit) + repli
 2. Scroll-driven CSS (`animation-timeline`) + repli
-3. Titre cinétique lettre à lettre (`KineticTitle`)
-4. Curseur custom bureau (`.Cursor`) — off tactile / reduced-motion
-5. Cards : 2e image + tilt 2° ; swipe mobile
-6. Add-to-cart → check + bounce compteur
-7. Cart drawer spring (`motion`)
-8. Lenis **non** inclus (a11y / perf)
+3. Curseur custom bureau (`.Cursor`) — off tactile / reduced-motion
+4. Cards : 2e image + tilt 2° ; swipe mobile
+5. Add-to-cart → check + bounce compteur
+6. Cart drawer spring (`motion`)
+7. Lenis **non** inclus (a11y / perf)
 
 `prefers-reduced-motion` → fondus uniquement.
 
 ## Composants clés
-`Header`, `MegaMenu`, `ProductCard`, `CartDrawer`, `FilterBar`, `Footer`, `Marquee`, `Cursor`, `KineticTitle`, `BentoGrid`, `ThemeToggle`.
+`Header`, `ProductCard`, `CartDrawer`, `FilterBar`, `Footer`, `Marquee`, `Cursor`, `BentoGrid`, `ThemeToggle`.
 
 ## A11y / perf
 WCAG AA, focus visible, zones 44px, RTL logique, lazy images, animations sur `transform`/`opacity` seulement.

@@ -12,7 +12,7 @@ export function TypeNav({ genre }: Props) {
   const lp = useLocalePath()
 
   return (
-    <nav className="type-nav" aria-label="Types">
+    <nav className="type-nav" aria-label={t('nav.types')}>
       {PRODUCT_TYPES.map((type: ProductType) => (
         <NavLink
           key={type}

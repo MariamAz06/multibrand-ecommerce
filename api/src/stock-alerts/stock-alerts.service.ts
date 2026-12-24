@@ -72,7 +72,7 @@ export class StockAlertsService {
     if (subs.length === 0) return 0;
 
     const product = await this.productModel.findById(pid).lean().exec();
-    if (!product) return 0;
+    if (!product || !product.actif) return 0;
 
     let sent = 0;
     for (const sub of subs) {
@@ -150,12 +150,14 @@ export class StockAlertsService {
       seuil: threshold,
       ruptures: items.filter((i) => i.niveau === 'rupture').length,
       stockBas: items.filter((i) => i.niveau === 'bas').length,
-      abonnesEnAttente: waiting.reduce((acc, w) => acc + w.n, 0),
+      // Uniquement les abonnés des variantes affichées (produits actifs, stock sous le seuil)
+      abonnesEnAttente: items.reduce((acc, i) => acc + i.abonnes, 0),
       items,
     };
   }
 
   async removeForProduct(productId: string) {
+    if (!Types.ObjectId.isValid(productId)) return;
     await this.subModel
       .deleteMany({ productId: new Types.ObjectId(productId) })
       .exec();

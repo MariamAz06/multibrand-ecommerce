@@ -4,11 +4,14 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { Icon } from '../components/Icon'
+import { Picture } from '../components/Picture'
+import { BRAND_LOGO_WIDTHS } from '../lib/brand'
 import { PageLoader } from '../components/PageLoader'
 import { PageMasthead } from '../components/PageMasthead'
 import { Reveal } from '../components/Reveal'
 import { Button, Input } from '../components/ui'
 import { useLocalePath } from '../hooks/useLocalePath'
+import { ApiError, apiErrorMessage } from '../lib/apiErrors'
 import { loginSchema, type LoginValues } from '../lib/schemas'
 import { useAuthStore } from '../store/authStore'
 
@@ -57,14 +60,13 @@ export default function LoginPage() {
         replace: true,
       })
     } catch (err) {
-      const message = err instanceof Error ? err.message.toLowerCase() : ''
-      setFormError(
-        message.includes('incorrect') ||
-          message.includes('invalid_credentials') ||
-          message.includes('unauthorized')
-          ? t('auth.invalidCredentials')
-          : t('auth.loginError'),
-      )
+      if (err instanceof ApiError && err.code === 'INVALID_CREDENTIALS') {
+        setFormError(t('auth.invalidCredentials'))
+      } else if (err instanceof ApiError && err.code === 'ACCOUNT_DISABLED') {
+        setFormError(t('auth.accountDisabled'))
+      } else {
+        setFormError(apiErrorMessage(err, t, 'auth.loginError'))
+      }
     }
   })
 
@@ -81,7 +83,7 @@ export default function LoginPage() {
         />
         <div className="auth-split-visual-veil" />
         <div className="auth-split-visual-inner">
-          <img className="auth-logo" src="/brand/logo-light.png" alt="" />
+          <Picture className="auth-logo" src="/brand/logo-light.png" widths={BRAND_LOGO_WIDTHS} sizes="14rem" alt="" width={865} height={887} priority />
         </div>
       </aside>
 

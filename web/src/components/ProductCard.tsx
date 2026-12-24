@@ -1,5 +1,6 @@
-import { useState, type MouseEvent } from 'react'
+import { memo, useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { colorLabel } from '../lib/catalogLabels'
 import { Link } from 'react-router-dom'
 import { useInView } from '../hooks/useInView'
 import { useLocalePath } from '../hooks/useLocalePath'
@@ -9,6 +10,7 @@ import { toggleFavoriteApi } from '../lib/api'
 import { colorToSwatch } from '../lib/colorSwatch'
 import { formatPrice } from '../lib/format'
 import { isNewProduct } from '../lib/isNewProduct'
+import { effectivePrice, isOnPromo } from '../lib/price'
 import { useAuthStore } from '../store/authStore'
 import { useCartStore } from '../store/cartStore'
 import type { ProductCard as ProductCardType } from '../types'
@@ -21,7 +23,8 @@ interface Props {
   index?: number
 }
 
-export function ProductCard({ product, index = 0 }: Props) {
+/** Mémoïsée : une grille ne re-rend que les cartes dont le produit change */
+export const ProductCard = memo(function ProductCard({ product, index = 0 }: Props) {
   const { t } = useTranslation()
   const lp = useLocalePath()
   const { ref, visible } = useInView<HTMLElement>()
@@ -34,8 +37,8 @@ export function ProductCard({ product, index = 0 }: Props) {
   const [slide, setSlide] = useState(0)
 
   const href = lp(`/${product.genre}/${product.type}/${product.slug}`)
-  const price = product.prixPromo ?? product.prix
-  const onPromo = product.prixPromo != null
+  const price = effectivePrice(product)
+  const onPromo = isOnPromo(product)
   const isNew = isNewProduct(product.createdAt)
   const couleurs = product.couleurs?.length
     ? product.couleurs
@@ -70,6 +73,8 @@ export function ProductCard({ product, index = 0 }: Props) {
       })
       setQuickOpen(false)
       emitCartAdded({ titre: product.titre })
+    } catch {
+      /* le drawer, ouvert par l'ajout, affiche l'erreur du store */
     } finally {
       setAdding(false)
     }
@@ -250,21 +255,24 @@ export function ProductCard({ product, index = 0 }: Props) {
           </div>
           {couleurs.length > 0 ? (
             <ul className="product-card-swatches" aria-label={t('product.colors')}>
-              {couleurs.slice(0, 5).map((c) => (
-                <li key={c}>
-                  <span
-                    className="product-card-swatch"
-                    style={{ background: colorToSwatch(c) }}
-                    title={c}
-                    role="img"
-                    aria-label={t('product.colorName', { name: c })}
-                  />
-                </li>
-              ))}
+              {couleurs.slice(0, 5).map((c) => {
+                const name = colorLabel(t, c)
+                return (
+                  <li key={c}>
+                    <span
+                      className="product-card-swatch"
+                      style={{ background: colorToSwatch(c) }}
+                      title={name}
+                      role="img"
+                      aria-label={t('product.colorName', { name })}
+                    />
+                  </li>
+                )
+              })}
             </ul>
           ) : null}
         </div>
       </div>
     </article>
   )
-}
+})

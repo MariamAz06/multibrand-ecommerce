@@ -1,11 +1,11 @@
 import {
-  useEffect,
   useId,
   useRef,
   type ReactNode,
   type MouseEvent,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { useModalFocus } from './useModalFocus'
 
 export interface DialogProps {
   open: boolean
@@ -14,6 +14,8 @@ export interface DialogProps {
   children: ReactNode
   footer?: ReactNode
   labelledBy?: string
+  size?: 'md' | 'lg'
+  closeLabel?: string
 }
 
 export function Dialog({
@@ -23,25 +25,13 @@ export function Dialog({
   children,
   footer,
   labelledBy,
+  size = 'md',
+  closeLabel = 'Fermer',
 }: DialogProps) {
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    if (!open) return
-    const prev = document.activeElement as HTMLElement | null
-    panelRef.current?.focus()
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = ''
-      prev?.focus()
-    }
-  }, [open, onClose])
+  useModalFocus(open, panelRef, onClose)
 
   if (!open || typeof document === 'undefined') return null
 
@@ -53,7 +43,7 @@ export function Dialog({
     <div className="ui-dialog-root" role="presentation" onMouseDown={onBackdrop}>
       <div
         ref={panelRef}
-        className="ui-dialog"
+        className={`ui-dialog${size === 'lg' ? ' ui-dialog--lg' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy ?? titleId}
@@ -66,7 +56,7 @@ export function Dialog({
           <button
             type="button"
             className="ui-dialog__close"
-            aria-label="Fermer"
+            aria-label={closeLabel}
             onClick={onClose}
           >
             ×

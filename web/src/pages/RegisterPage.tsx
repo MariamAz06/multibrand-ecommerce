@@ -4,10 +4,13 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
 import { Icon } from '../components/Icon'
+import { Picture } from '../components/Picture'
+import { BRAND_LOGO_WIDTHS } from '../lib/brand'
 import { PageMasthead } from '../components/PageMasthead'
 import { Reveal } from '../components/Reveal'
 import { Button, Input } from '../components/ui'
 import { useLocalePath } from '../hooks/useLocalePath'
+import { ApiError, apiErrorMessage } from '../lib/apiErrors'
 import { registerSchema, type RegisterValues } from '../lib/schemas'
 import { useAuthStore } from '../store/authStore'
 
@@ -46,12 +49,11 @@ export default function RegisterPage() {
       })
       navigate(lp('/compte'))
     } catch (err) {
-      const message = err instanceof Error ? err.message.toLowerCase() : ''
-      if (message.includes('email') || message.includes('taken')) {
+      if (err instanceof ApiError && err.code === 'EMAIL_TAKEN') {
         setError('email', { message: 'taken' })
         setFormError(t('auth.emailTaken'))
       } else {
-        setFormError(t('auth.registrationError'))
+        setFormError(apiErrorMessage(err, t, 'auth.registrationError'))
       }
     }
   })
@@ -60,7 +62,7 @@ export default function RegisterPage() {
     <div className="auth-split animate-fade">
       <aside className="auth-split-visual" aria-hidden="true">
         <div className="auth-split-visual-inner">
-          <img className="auth-logo" src="/brand/logo-light.png" alt="" />
+          <Picture className="auth-logo" src="/brand/logo-light.png" widths={BRAND_LOGO_WIDTHS} sizes="14rem" alt="" width={865} height={887} priority />
           <p className="eyebrow mt-6">{t('auth.eyebrow')}</p>
         </div>
       </aside>
@@ -126,14 +128,12 @@ export default function RegisterPage() {
               </div>
             </div>
             <Input
-              label={t('auth.confirmPassword', { defaultValue: 'Confirmer' })}
+              label={t('auth.confirmPassword')}
               type="password"
               autoComplete="new-password"
               error={
                 errors.confirm
-                  ? t('auth.passwordMismatch', {
-                      defaultValue: 'Les mots de passe ne correspondent pas',
-                    })
+                  ? t('auth.passwordMismatch')
                   : undefined
               }
               {...register('confirm')}
